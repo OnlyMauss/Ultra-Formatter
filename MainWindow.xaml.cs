@@ -35,9 +35,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        _dataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "UltraFormatter");
+        var dataOverride = Environment.GetEnvironmentVariable("ULTRA_DATA_DIR");
+        _dataDir = string.IsNullOrWhiteSpace(dataOverride)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "UltraFormatter")
+            : Path.GetFullPath(dataOverride);
         _statePath = Path.Combine(_dataDir, "state.json");
         _windowStatePath = Path.Combine(_dataDir, "window.json");
         _attachmentsDir = Path.Combine(_dataDir, "attachments");
@@ -74,10 +77,13 @@ public partial class MainWindow : Window
             throw new DirectoryNotFoundException("Application assets are missing: " + AssetsDirectory);
         }
 
-        var userDataFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "UltraFormatter",
-            "WebView2");
+        var webViewOverride = Environment.GetEnvironmentVariable("ULTRA_WEBVIEW_DIR");
+        var userDataFolder = string.IsNullOrWhiteSpace(webViewOverride)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UltraFormatter",
+                "WebView2")
+            : Path.GetFullPath(webViewOverride);
 
         _environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
         await WebView.EnsureCoreWebView2Async(_environment);
@@ -322,29 +328,47 @@ public partial class MainWindow : Window
 
                     case "save-pdf":
                     {
-                        var dlg = new SaveFileDialog
+                        // Automation hook: when ULTRA_PDF_PATH is set, write there
+                        // without showing a dialog. Useful for scripted exports and
+                        // smoke tests; interactive use still sees the Save dialog.
+                        var forcedPath = Environment.GetEnvironmentVariable("ULTRA_PDF_PATH");
+                        string pdfPath;
+                        if (!string.IsNullOrWhiteSpace(forcedPath))
                         {
-                            Title = "Export report as PDF",
-                            Filter = "PDF document (*.pdf)|*.pdf",
-                            DefaultExt = ".pdf",
-                            AddExtension = true,
-                            FileName = SanitizeFileName(GetString(root, "suggestedName") ?? "Report") + ".pdf"
-                        };
-                        SetInitialDir(dlg, GetString(root, "initialDir"));
-                        if (dlg.ShowDialog(this) != true)
+                            pdfPath = Path.GetFullPath(forcedPath);
+                            var parent = Path.GetDirectoryName(pdfPath);
+                            if (!string.IsNullOrEmpty(parent))
+                            {
+                                Directory.CreateDirectory(parent);
+                            }
+                        }
+                        else
                         {
-                            Reply(rid, new { canceled = true });
-                            break;
+                            var dlg = new SaveFileDialog
+                            {
+                                Title = "Export report as PDF",
+                                Filter = "PDF document (*.pdf)|*.pdf",
+                                DefaultExt = ".pdf",
+                                AddExtension = true,
+                                FileName = SanitizeFileName(GetString(root, "suggestedName") ?? "Report") + ".pdf"
+                            };
+                            SetInitialDir(dlg, GetString(root, "initialDir"));
+                            if (dlg.ShowDialog(this) != true)
+                            {
+                                Reply(rid, new { canceled = true });
+                                break;
+                            }
+
+                            pdfPath = dlg.FileName;
                         }
 
-                        var pageSize = GetString(root, "pageSize") ?? "A4";
                         await RenderPdfAsync(
                             GetString(root, "html") ?? "",
-                            dlg.FileName,
-                            pageSize,
+                            pdfPath,
+                            GetString(root, "pageSize") ?? "A4",
                             GetDouble(root, "pageWidthIn", 0),
                             GetDouble(root, "pageHeightIn", 0));
-                        Reply(rid, new { path = dlg.FileName, name = Path.GetFileName(dlg.FileName) });
+                        Reply(rid, new { path = pdfPath, name = Path.GetFileName(pdfPath) });
                         break;
                     }
 
@@ -1007,7 +1031,18 @@ public partial class MainWindow : Window
     {
         _closeTimer?.Stop();
         _closeConfirmed = true;
-        Close();
+        // Closing can be requested from inside the window's Closing event. WPF
+        // throws if Close() is called while the window is already closing, so
+        // always finish on a later dispatcher turn.
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!IsLoaded || !IsVisible)
+            {
+                return;
+            }
+
+            Close();
+        }), DispatcherPriority.Normal);
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
@@ -1016,6 +1051,14 @@ public partial class MainWindow : Window
 
         if (_closeConfirmed)
         {
+            return;
+        }
+
+        if (!_webViewReady || WebView.CoreWebView2 == null)
+        {
+            // Nothing to flush yet; let the window close immediately instead of
+            // calling Close() from inside the Closing event.
+            _closeConfirmed = true;
             return;
         }
 
@@ -1028,15 +1071,7 @@ public partial class MainWindow : Window
         _closeInProgress = true;
         try
         {
-            if (_webViewReady && WebView.CoreWebView2 != null)
-            {
-                WebView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"prepare-close\"}");
-            }
-            else
-            {
-                ConfirmClose();
-                return;
-            }
+            WebView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"prepare-close\"}");
         }
         catch
         {

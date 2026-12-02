@@ -865,6 +865,29 @@
       };
     }
 
+    // ::: font-serif and friends switch the font family for a block, including
+    // code, tables and other atomic elements inside it.
+    const fontAliases = {
+      sans: 'sans',
+      serif: 'serif',
+      mono: 'mono',
+      code: 'mono',
+      display: 'display',
+      heading: 'display',
+      humanist: 'humanist',
+      geometric: 'geometric',
+      rounded: 'rounded'
+    };
+    const fontMatch = /^font(?:-([a-z]+))?$/.exec(name);
+    if (fontMatch) {
+      const requested = fontMatch[1] || String(rest || 'sans').toLowerCase();
+      const variant = fontAliases[requested] || 'sans';
+      return {
+        html: '<div class="block-font-' + variant + '">' + body() + '</div>',
+        next: end + 1
+      };
+    }
+
     switch (name) {
       case 'toc':
         if (rest) ctx.tocTitle = rest;

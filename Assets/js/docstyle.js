@@ -10,6 +10,71 @@
   const DISPLAY = '"Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
   const SERIF = 'Cambria, Georgia, "Times New Roman", Times, serif';
   const MONO = '"Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", ui-monospace, monospace';
+  const HUMANIST = '"Segoe UI Variable Text", "Segoe UI", Tahoma, Verdana, sans-serif';
+  const GEOMETRIC = '"Century Gothic", "Avenir Next", Avenir, "Segoe UI", Futura, sans-serif';
+  const ROUNDED = '"Segoe UI Variable Display", "Segoe UI", "Trebuchet MS", "Nunito", "Varela Round", sans-serif';
+  const CONSOLAS = 'Consolas, "Courier New", monospace';
+  const COURIER = '"Courier New", Courier, "Lucida Console", monospace';
+  const UI_MONO = 'ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace';
+  const FIRA = '"Fira Code", "JetBrains Mono", "Cascadia Code", Consolas, monospace';
+
+  const BODY_FONTS = {
+    theme: null,
+    sans: SANS,
+    serif: SERIF,
+    humanist: HUMANIST,
+    geometric: GEOMETRIC,
+    rounded: ROUNDED,
+    mono: MONO
+  };
+
+  const HEADING_FONTS = {
+    theme: null,
+    sans: SANS,
+    display: DISPLAY,
+    serif: SERIF,
+    rounded: ROUNDED,
+    humanist: HUMANIST,
+    mono: MONO
+  };
+
+  const CODE_FONTS = {
+    theme: null,
+    cascadia: MONO,
+    consolas: CONSOLAS,
+    courier: COURIER,
+    ui: UI_MONO,
+    fira: FIRA
+  };
+
+  const FONT_OPTIONS = {
+    body: [
+      { value: 'theme', label: 'Theme default' },
+      { value: 'sans', label: 'Sans — Segoe UI' },
+      { value: 'serif', label: 'Serif — Cambria / Georgia' },
+      { value: 'humanist', label: 'Humanist — Segoe / Verdana' },
+      { value: 'geometric', label: 'Geometric — Century Gothic' },
+      { value: 'rounded', label: 'Rounded — Trebuchet' },
+      { value: 'mono', label: 'Monospace' }
+    ],
+    heading: [
+      { value: 'theme', label: 'Theme default' },
+      { value: 'sans', label: 'Sans — Segoe UI' },
+      { value: 'display', label: 'Display — Segoe Display' },
+      { value: 'serif', label: 'Serif — Cambria / Georgia' },
+      { value: 'rounded', label: 'Rounded — Trebuchet' },
+      { value: 'humanist', label: 'Humanist — Segoe / Verdana' },
+      { value: 'mono', label: 'Monospace' }
+    ],
+    code: [
+      { value: 'theme', label: 'Theme default' },
+      { value: 'cascadia', label: 'Cascadia Code / Mono' },
+      { value: 'consolas', label: 'Consolas' },
+      { value: 'courier', label: 'Courier New' },
+      { value: 'ui', label: 'System UI mono' },
+      { value: 'fira', label: 'Fira / JetBrains Code' }
+    ]
+  };
 
   const PAGE_SIZES = {
     A3: { width: 297, height: 420, label: 'A3' },
@@ -419,6 +484,12 @@
   --doc-font: ${SANS};
   --doc-head-font: ${SANS};
   --doc-mono: ${MONO};
+  --doc-font-sans: ${SANS};
+  --doc-font-serif: ${SERIF};
+  --doc-font-display: ${DISPLAY};
+  --doc-font-humanist: ${HUMANIST};
+  --doc-font-geometric: ${GEOMETRIC};
+  --doc-font-rounded: ${ROUNDED};
   --doc-size: 16px;
   --doc-line: 1.7;
   --doc-radius: 8px;
@@ -888,6 +959,13 @@
 .ultra-doc .block-small { font-size: .85em; color: var(--doc-muted); }
 .ultra-doc .block-large { font-size: 1.16em; }
 .ultra-doc .block-muted { color: var(--doc-muted); }
+.ultra-doc .block-font-sans { font-family: var(--doc-font-sans); }
+.ultra-doc .block-font-serif { font-family: var(--doc-font-serif); }
+.ultra-doc .block-font-display { font-family: var(--doc-font-display); }
+.ultra-doc .block-font-humanist { font-family: var(--doc-font-humanist); }
+.ultra-doc .block-font-geometric { font-family: var(--doc-font-geometric); }
+.ultra-doc .block-font-rounded { font-family: var(--doc-font-rounded); }
+.ultra-doc .block-font-mono { font-family: var(--doc-mono); }
 .ultra-doc .block-lead { font-size: 1.12em; color: var(--doc-muted); line-height: 1.6; }
 .ultra-doc .block-dropcap > p:first-of-type::first-letter {
   float: left;
@@ -1071,6 +1149,12 @@
     return fallback;
   }
 
+  function pickFont(map, value) {
+    const key = String(value || '').trim().toLowerCase();
+    if (!key || key === 'theme') return null;
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+  }
+
   function themeVars(theme, meta, accent) {
     const vars = theme.vars;
     const dark = theme.dark;
@@ -1082,6 +1166,10 @@
     const link = isHex(meta.accent) && accent !== theme.accent
       ? (dark ? shade(accent, .25) : shade(accent, -.18))
       : vars.link;
+
+    const bodyFont = pickFont(BODY_FONTS, meta.font) || vars.font;
+    const headFont = pickFont(HEADING_FONTS, meta.heading_font) || vars.head;
+    const monoFont = pickFont(CODE_FONTS, meta.code_font) || MONO;
 
     const lines = [
       '--doc-fg: ' + vars.fg,
@@ -1095,9 +1183,9 @@
       '--doc-surface-2: ' + vars.surface2,
       '--doc-quote: ' + vars.quote,
       '--doc-link: ' + link,
-      '--doc-font: ' + vars.font,
-      '--doc-head-font: ' + vars.head,
-      '--doc-mono: ' + MONO,
+      '--doc-font: ' + bodyFont,
+      '--doc-head-font: ' + headFont,
+      '--doc-mono: ' + monoFont,
       '--doc-radius: ' + radius,
       '--tok-kw: ' + vars.tokKw,
       '--tok-str: ' + vars.tokStr,
@@ -1198,6 +1286,144 @@
     };
   }
 
+  // Alignment has to do more than set text-align. Code blocks, diffs, tables,
+  // math and callouts are atomic boxes, so center/right must move the box
+  // itself while keeping code and tabular text readable inside it.
+  function alignmentCss() {
+    const atomic = [
+      'figure',
+      '.table-wrap',
+      '.math-block',
+      '.code-block',
+      '.callout',
+      '.toc',
+      '.card',
+      '.panel',
+      'details',
+      'blockquote',
+      'pre',
+      '.embed'
+    ];
+    const selector = (kind, suffix) =>
+      atomic.map((item) => `.ultra-doc .align-${kind} > ${item}${suffix || ''}`).join(',\n');
+    const rootSelector = (kind, suffix) =>
+      atomic.map((item) => `.ultra-doc.doc-align-${kind} > ${item}${suffix || ''}`).join(',\n');
+
+    return `
+/* ---- block alignment ---- */
+.ultra-doc .align-center, .ultra-doc .align-center p,
+.ultra-doc .align-center li, .ultra-doc .align-center h1,
+.ultra-doc .align-center h2, .ultra-doc .align-center h3,
+.ultra-doc .align-center h4, .ultra-doc .align-center h5,
+.ultra-doc .align-center h6 { text-align: center; }
+.ultra-doc .align-right, .ultra-doc .align-right p,
+.ultra-doc .align-right li, .ultra-doc .align-right h1,
+.ultra-doc .align-right h2, .ultra-doc .align-right h3,
+.ultra-doc .align-right h4, .ultra-doc .align-right h5,
+.ultra-doc .align-right h6 { text-align: right; }
+.ultra-doc .align-left, .ultra-doc .align-left p,
+.ultra-doc .align-left li, .ultra-doc .align-left h1,
+.ultra-doc .align-left h2, .ultra-doc .align-left h3,
+.ultra-doc .align-left h4, .ultra-doc .align-left h5,
+.ultra-doc .align-left h6 { text-align: left; }
+.ultra-doc .align-justify, .ultra-doc .align-justify p,
+.ultra-doc .align-justify li, .ultra-doc .align-justify td { text-align: justify; }
+.ultra-doc .align-center p, .ultra-doc .align-right p,
+.ultra-doc .align-justify p, .ultra-doc .align-left p { text-indent: 0; }
+
+${selector('center')} {
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+${selector('right')} {
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: 0;
+}
+${selector('left')} {
+  width: auto;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: auto;
+}
+${selector('justify')} {
+  width: auto;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* The whole-document alignment uses the same box movement. */
+${rootSelector('center')} {
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+${rootSelector('right')} {
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: 0;
+}
+${rootSelector('left')} {
+  width: auto;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: auto;
+}
+${rootSelector('justify')} {
+  width: auto;
+  max-width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* Code and diffs stay left-to-right even when the block is centered/right. */
+.ultra-doc .align-center > figure.code-block,
+.ultra-doc .align-right > figure.code-block,
+.ultra-doc .align-left > figure.code-block,
+.ultra-doc .align-justify > figure.code-block,
+.ultra-doc .align-center > pre,
+.ultra-doc .align-right > pre,
+.ultra-doc .align-left > pre,
+.ultra-doc .align-justify > pre { text-align: left; }
+.ultra-doc.doc-align-center > figure.code-block,
+.ultra-doc.doc-align-right > figure.code-block,
+.ultra-doc.doc-align-left > figure.code-block,
+.ultra-doc.doc-align-justify > figure.code-block,
+.ultra-doc.doc-align-center > pre,
+.ultra-doc.doc-align-right > pre,
+.ultra-doc.doc-align-left > pre,
+.ultra-doc.doc-align-justify > pre { text-align: left; }
+.ultra-doc .align-center .table-wrap,
+.ultra-doc .align-right .table-wrap,
+.ultra-doc .align-left .table-wrap,
+.ultra-doc .align-justify .table-wrap { text-align: inherit; }
+.ultra-doc .align-center .table-wrap th, .ultra-doc .align-center .table-wrap td,
+.ultra-doc .align-right .table-wrap th, .ultra-doc .align-right .table-wrap td,
+.ultra-doc .align-left .table-wrap th, .ultra-doc .align-left .table-wrap td,
+.ultra-doc .align-center .table-wrap caption, .ultra-doc .align-right .table-wrap caption,
+.ultra-doc .align-left .table-wrap caption { text-align: inherit; }
+.ultra-doc .align-justify .table-wrap th, .ultra-doc .align-justify .table-wrap td { text-align: left; }
+.ultra-doc .align-center .callout, .ultra-doc .align-right .callout,
+.ultra-doc .align-left .callout, .ultra-doc .align-justify .callout,
+.ultra-doc .align-center .toc, .ultra-doc .align-right .toc,
+.ultra-doc .align-left .toc, .ultra-doc .align-justify .toc { text-align: inherit; }
+.ultra-doc .align-center .math-block { text-align: center; }
+.ultra-doc .align-right .math-block { text-align: right; }
+.ultra-doc .align-left .math-block { text-align: left; }
+.ultra-doc .align-justify .math-block { text-align: left; }
+.ultra-doc .align-center > *:last-child,
+.ultra-doc .align-right > *:last-child,
+.ultra-doc .align-left > *:last-child,
+.ultra-doc .align-justify > *:last-child { margin-bottom: 0; }
+`;
+  }
+
   function build(meta, options) {
     meta = meta || {};
     options = options || {};
@@ -1206,7 +1432,7 @@
     if (!THEMES[themeId]) themeId = 'report';
     const theme = Object.assign({ id: themeId }, THEMES[themeId]);
     const accent = isHex(meta.accent) ? String(meta.accent).trim() : theme.accent;
-    const size = readNumber(meta.font_size, theme.baseSize, 12, 24);
+    const size = readNumber(meta.font_size, theme.baseSize, 10, 32);
     const line = readNumber(meta.line_height, 1.7, 1.15, 2.4);
     const pad = readNumber(meta.page_margin, 64, 16, 160);
     const page = pageDims(meta);
@@ -1217,6 +1443,7 @@
       : '';
 
     const css = `
+${baseCss()}
 /* ---- theme: ${theme.label} ---- */
 .ultra-doc {
   ${themeVars(theme, meta, accent)}
@@ -1226,8 +1453,8 @@
   --doc-page-width: ${pageWidth}px;
   --doc-page-height: ${pageHeight}px;
 }
-${baseCss()}
 ${theme.extra || ''}
+${alignmentCss()}
 ${align ? `.ultra-doc { text-align: ${align}; }` : ''}
 ${printOverride(theme)}
 @page { size: ${page.width}mm ${page.height}mm; margin: 0; }
@@ -1290,6 +1517,7 @@ ${printOverride(theme)}
     pageMeta,
     palette,
     PAGE_SIZES,
+    fontOptions: FONT_OPTIONS,
     themes: THEMES
   };
 })(typeof window !== 'undefined' ? window : globalThis);

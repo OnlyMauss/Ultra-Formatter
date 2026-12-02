@@ -231,7 +231,9 @@ body {
   var HEIGHT = ${height};
   var source = document.getElementById('ultra-source');
   var pagesEl = document.getElementById('ultra-pages');
-  var docClass = ${JSON.stringify('ultra-doc theme-' + (meta.theme || 'report'))};
+  var align = ${JSON.stringify(String(meta.align || '').toLowerCase())};
+  var docClass = ${JSON.stringify('ultra-doc theme-' + (meta.theme || 'report'))} +
+    (align === 'left' || align === 'center' || align === 'right' || align === 'justify' ? ' doc-align-' + align : '');
 
   function revealSpoilers(root) {
     root.querySelectorAll('.spoiler').forEach(function (node) {

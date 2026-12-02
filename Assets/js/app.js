@@ -912,7 +912,10 @@
       const signature = JSON.stringify({
         theme: theme.id,
         accent: meta.accent || '',
-        font: meta.font_size || '',
+        font: meta.font || '',
+        headingFont: meta.heading_font || '',
+        codeFont: meta.code_font || '',
+        size: meta.font_size || '',
         line: meta.line_height || '',
         margin: meta.page_margin || '',
         page: meta.page_size || '',
@@ -925,7 +928,10 @@
         docStyle.textContent = UltraDocStyle.build(meta);
       }
 
-      previewDoc.className = 'ultra-doc theme-' + theme.id;
+      const alignClass = ['left', 'center', 'right', 'justify'].includes(String(meta.align || '').toLowerCase())
+        ? ' doc-align-' + String(meta.align).toLowerCase()
+        : '';
+      previewDoc.className = 'ultra-doc theme-' + theme.id + alignClass;
       previewDoc.innerHTML = result.html;
 
       const page = UltraDocStyle.pageMeta(meta);
@@ -1069,6 +1075,22 @@
       return { theme, baseSize: theme.baseSize || 16 };
     },
 
+    populateFonts() {
+      const options = UltraDocStyle.fontOptions || {};
+      const fill = (selector, list) => {
+        const select = $(selector);
+        if (!select || !list) return;
+        const current = select.value;
+        select.innerHTML = list.map((item) =>
+          '<option value="' + escapeHtml(item.value) + '">' + escapeHtml(item.label) + '</option>'
+        ).join('');
+        if (current) select.value = current;
+      };
+      fill('#bodyFontSelect', options.body);
+      fill('#headingFontSelect', options.heading);
+      fill('#codeFontSelect', options.code);
+    },
+
     sync(meta) {
       if (!inspector) return;
       meta = meta || this.meta();
@@ -1091,10 +1113,13 @@
       setValue('#metaDate', meta.date || '');
       setValue('#metaHeader', meta.header || '');
       setValue('#metaFooter', meta.footer || '');
+      setValue('#bodyFontSelect', meta.font || 'theme');
+      setValue('#headingFontSelect', meta.heading_font || 'theme');
+      setValue('#codeFontSelect', meta.code_font || 'theme');
 
-      const fontSize = Math.round(parseFloat(meta.font_size) || baseSize);
-      const lineHeight = parseFloat(meta.line_height) || 1.7;
-      const margin = Math.round(parseFloat(meta.page_margin) || 64);
+      const fontSize = Math.max(10, Math.min(32, Math.round(parseFloat(meta.font_size) || baseSize)));
+      const lineHeight = Math.max(1.3, Math.min(2.1, parseFloat(meta.line_height) || 1.7));
+      const margin = Math.max(28, Math.min(110, Math.round(parseFloat(meta.page_margin) || 64)));
 
       const fontInput = $('#fontSize');
       if (fontInput && document.activeElement !== fontInput) fontInput.value = fontSize;
@@ -1156,9 +1181,28 @@
       this.sync();
     },
 
+    setFontSize(value) {
+      const meta = this.meta();
+      const { baseSize } = this.themeDefaults(meta);
+      let next;
+      if (value === 'reset' || value == null) next = baseSize;
+      else next = Math.max(10, Math.min(32, Math.round(Number(value) || baseSize)));
+      this.write({ font_size: next });
+      this.sync();
+      UI.status('Body size: ' + next + 'px', true);
+    },
+
+    adjustFontSize(delta) {
+      const meta = this.meta();
+      const { baseSize } = this.themeDefaults(meta);
+      const current = Math.round(parseFloat(meta.font_size) || baseSize);
+      this.setFontSize(current + delta);
+    },
+
     reset() {
       this.write(null, [
-        'theme', 'accent', 'font_size', 'line_height', 'page_margin',
+        'theme', 'accent', 'font', 'heading_font', 'code_font',
+        'font_size', 'line_height', 'page_margin',
         'page_size', 'orientation', 'landscape', 'align', 'page_numbers',
         'header', 'footer', 'cover', 'toc', 'numbering', 'breaks',
         'title_block', 'toc_depth', 'toc_title'
@@ -1172,6 +1216,9 @@
       const patch = {};
       if (meta.theme) patch.theme = meta.theme;
       if (meta.accent) patch.accent = meta.accent;
+      if (meta.font) patch.font = meta.font;
+      if (meta.heading_font) patch.heading_font = meta.heading_font;
+      if (meta.code_font) patch.code_font = meta.code_font;
       if (meta.font_size) patch.font_size = meta.font_size;
       if (meta.line_height) patch.line_height = meta.line_height;
       if (meta.page_margin) patch.page_margin = meta.page_margin;
@@ -1333,18 +1380,13 @@
     },
 
     align(alignment) {
-      if (inFence(editor.value, editor.selectionStart)) {
-        UI.toast('Alignment is not available inside a code block', 'error');
-        return;
-      }
-
       const alignments = ['left', 'center', 'right', 'justify'];
       if (!alignments.includes(alignment)) return;
 
       const value = editor.value;
       const selectionStart = editor.selectionStart;
       const selectionEnd = editor.selectionEnd;
-      const { lines, offsets, entries } = scanDirectives(value);
+      const { lines, offsets, entries, fences } = scanDirectives(value);
 
       const lineAt = (position) => {
         let low = 0;
@@ -1357,10 +1399,21 @@
         return low;
       };
 
-      const startLine = lineAt(selectionStart);
-      const endLine = lineAt(selectionEnd > selectionStart && value[selectionEnd - 1] === '\n'
+      const fenceAt = (line) => fences.find((entry) =>
+        entry.openLine <= line && (entry.closeLine < 0 || line <= entry.closeLine));
+
+      let startLine = lineAt(selectionStart);
+      let endLine = lineAt(selectionEnd > selectionStart && value[selectionEnd - 1] === '\n'
         ? selectionEnd - 1
         : selectionEnd);
+
+      // A caret or selection inside a fenced code/diff block means the whole
+      // block should move. text-align cannot move a <pre>, so the wrapper has to
+      // contain the untouched fence and the CSS moves the atomic box instead.
+      const startFence = fenceAt(startLine);
+      if (startFence) startLine = startFence.openLine;
+      const endFence = fenceAt(endLine);
+      if (endFence) endLine = endFence.closeLine < 0 ? lines.length - 1 : endFence.closeLine;
 
       let enclosing = null;
       for (const entry of entries) {
@@ -1806,10 +1859,12 @@
     const lines = value.split('\n');
     const offsets = [];
     const entries = [];
+    const fences = [];
     const stack = [];
     let cursor = 0;
     let fence = '';
     let fenceLength = 0;
+    let fenceEntry = null;
 
     for (const line of lines) {
       offsets.push(cursor);
@@ -1823,11 +1878,15 @@
         if (!fence) {
           fence = token[0];
           fenceLength = token.length;
+          fenceEntry = { openLine: index, closeLine: -1 };
+          fences.push(fenceEntry);
           continue;
         }
         if (token[0] === fence && token.length >= fenceLength) {
+          if (fenceEntry) fenceEntry.closeLine = index;
           fence = '';
           fenceLength = 0;
+          fenceEntry = null;
           continue;
         }
       }
@@ -1845,7 +1904,7 @@
       entries.push(entry);
     }
 
-    return { lines, offsets, entries, stack };
+    return { lines, offsets, entries, fences, stack };
   }
 
   function alignmentAt(value, position) {
@@ -1938,6 +1997,20 @@
     if (key === 's') {
       event.preventDefault();
       Exporter.saveSource(event.shiftKey);
+      return;
+    }
+
+    if (event.altKey) {
+      if (event.code === 'Period' || key === '.' || event.code === 'NumpadAdd') {
+        event.preventDefault();
+        Design.adjustFontSize(1);
+      } else if (event.code === 'Comma' || key === ',' || event.code === 'NumpadSubtract') {
+        event.preventDefault();
+        Design.adjustFontSize(-1);
+      } else if (event.code === 'Digit0' || event.code === 'Numpad0' || key === '0') {
+        event.preventDefault();
+        Design.setFontSize('reset');
+      }
       return;
     }
 
@@ -2080,6 +2153,29 @@
     Editor.loadActive();
     Save.schedule();
     UI.status('New document', true);
+  }
+
+  function isTextDrop(file) {
+    return !!file && (
+      /\.(md|markdown|mdx|txt|text|bbcode|rst|adoc|org)$/i.test(file.name || '') ||
+      /^text\//i.test(file.type || '')
+    );
+  }
+
+  function openDroppedText(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const doc = Docs.create(String(reader.result || ''));
+      doc.path = '';
+      state.activeId = doc.id;
+      UI.renderDocs();
+      Editor.loadActive();
+      Save.schedule();
+      UI.toast('Opened ' + file.name);
+      UI.status('Opened ' + file.name, true);
+    };
+    reader.onerror = () => UI.toast('Could not read ' + file.name, 'error');
+    reader.readAsText(file);
   }
 
   async function openSource() {
@@ -2276,22 +2372,33 @@
       if (!files || !files.length) return;
       const file = files[0];
       event.preventDefault();
+      event.stopPropagation();
       if (/^image\//.test(file.type)) {
         Images.fromFile(file);
         return;
       }
-      if (/\.(md|txt|markdown)$/i.test(file.name)) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const doc = Docs.create(String(reader.result));
-          doc.path = '';
-          state.activeId = doc.id;
-          UI.renderDocs();
-          Editor.loadActive();
-          Save.schedule();
-          UI.toast('Opened ' + file.name);
-        };
-        reader.readAsText(file);
+      if (isTextDrop(file)) openDroppedText(file);
+    });
+
+    // Dropping a Markdown/text file anywhere outside the editor opens it as a
+    // document. Dropping an image imports it into the current document.
+    window.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer || !event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    });
+    window.addEventListener('drop', (event) => {
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) return;
+      if (event.target instanceof Element && event.target.closest('#editor')) return;
+      event.preventDefault();
+      const file = files[0];
+      if (/^image\//.test(file.type)) {
+        Images.fromFile(file);
+      } else if (isTextDrop(file)) {
+        openDroppedText(file);
+      } else {
+        UI.toast('Drop a Markdown, text or image file', 'error');
       }
     });
 
@@ -2359,6 +2466,21 @@
       input.addEventListener('input', commit);
     }
 
+    const fontSelects = [
+      ['#bodyFontSelect', 'font'],
+      ['#headingFontSelect', 'heading_font'],
+      ['#codeFontSelect', 'code_font']
+    ];
+    for (const [selector, key] of fontSelects) {
+      const select = $(selector);
+      if (!select) continue;
+      select.addEventListener('change', () => {
+        Design.write({ [key]: select.value === 'theme' ? null : select.value });
+        Design.sync();
+        Render.now();
+      });
+    }
+
     const fontInput = $('#fontSize');
     fontInput.addEventListener('input', () => {
       $('#fontSizeVal').textContent = fontInput.value;
@@ -2420,6 +2542,8 @@
     // Zoom
     $('#btnZoomIn').addEventListener('click', () => UI.setZoom(previewZoom + 0.05));
     $('#btnZoomOut').addEventListener('click', () => UI.setZoom(previewZoom - 0.05));
+    $('#stZoom').title = 'Double-click to reset preview zoom';
+    $('#stZoom').addEventListener('dblclick', () => UI.setZoom(1));
 
     // Divider
     const divider = $('#divider');
@@ -2524,6 +2648,7 @@
 
   async function boot() {
     cacheElements();
+    Design.populateFonts();
     buildMoreMenu();
     UI.renderThemes();
     UI.renderSwatches();

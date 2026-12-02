@@ -9,12 +9,14 @@ The app is a native WPF shell around a bundled web renderer. There is no server,
 - **Live page preview** — a real A4/Letter-sized page scaled to fit the pane, not a narrow reflowed column.
 - **Document types beyond reports** — articles, book chapters, résumés, invoices, slide decks, contracts, letters, specs, research papers, meeting notes and technical docs.
 - **Page formats** — A3, A4, A5, B5, Letter, Legal, Tabloid and Executive, in portrait or landscape.
-- **Text alignment** — align a block left, centre, right or justified, or set the alignment for the whole document.
+- **Text alignment** — align a block left, centre, right or justified, or set the alignment for the whole document. Code, diffs, tables, math and callouts move as complete boxes.
+- **Typography controls** — body, heading and code font families, body size, line height and page margin, applied to text and atomic blocks alike.
 - **Rich formatting** — headings, tables, task lists, footnotes, callouts, cards, collapsibles, captions, definition lists, page breaks, math and syntax-highlighted code.
 - **Review markup** — GitHub diffs, CriticMarkup insertions/deletions/comments and change-log blocks.
 - **11 themes** — report, academic, modern, GitHub, newspaper, letter, minimal, Notion, midnight, terminal and slate.
 - **Standalone exports** — styled HTML with embedded assets, PDF with the correct paper size and orientation, copied HTML, or the Markdown source.
-- **Local image attachments** — paste or drop images; they are copied into the app data folder and embedded on export.
+- **Local image attachments** — paste or drop images; they are copied into the app data folder and embedded on export. Dropping a Markdown or text file opens it as a document.
+- **Windows installer or portable build** — choose the install folder, optionally install WebView2 and create a desktop shortcut.
 - **Autosave and crash-safe state** — documents and window position are restored on launch.
 
 ## Requirements
@@ -22,9 +24,12 @@ The app is a native WPF shell around a bundled web renderer. There is no server,
 ### Windows build
 
 - Windows 10 or 11 (64-bit)
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) to build
-- Microsoft Edge WebView2 Runtime (preinstalled on current Windows 11; install it on older Windows 10 machines)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download) to build from source
+- [Inno Setup 6](https://jrsoftware.org/isdl.php) to compile the installer (`winget install --id JRSoftware.InnoSetup -e`)
+- Microsoft Edge WebView2 Runtime (preinstalled on current Windows 11; the installer can download it on older machines)
 - Optional: Visual Studio 2022/2026 or VS Code for editing
+
+The published app and installer are self-contained; end users do not need the .NET runtime.
 
 ### Android build (optional)
 
@@ -41,30 +46,40 @@ The APK is a WebView wrapper around the same local app. It supports editing, pre
 dotnet run
 ```
 
-Or build a release executable:
+Or build the Windows installer:
 
 ```bat
 build.bat exe
 ```
 
-The script publishes a self-contained, single-file executable to `dist\UltraFormatter.exe`. The `Assets` folder sits next to it and is copied automatically by the build.
+The script publishes a self-contained, single-file executable and compiles `dist\UltraFormatter-Setup.exe` with Inno Setup. The installer lets the user choose the install folder, optionally downloads the WebView2 Runtime when it is missing, and optionally creates a desktop shortcut.
+
+For an unpacked build you can copy anywhere:
+
+```bat
+build.bat portable
+```
 
 ## Build script
 
 ```bat
-build.bat          :: EXE, then APK if the Android toolchain is available
-build.bat exe      :: Windows executable only
-build.bat apk      :: Android APK only
-build.bat help     :: Usage
+build.bat            :: Windows installer, then APK if the Android toolchain is available
+build.bat exe        :: Windows installer only
+build.bat portable   :: Unpacked portable copy
+build.bat apk        :: Android APK only
+build.bat help       :: Usage
 ```
 
 Outputs:
 
 | File | Description |
 | :--- | :--- |
-| `dist\UltraFormatter.exe` | Self-contained Windows executable |
-| `dist\win-x64\` | Full publish folder, including `Assets` |
+| `dist\UltraFormatter-Setup.exe` | Windows installer with directory choice, optional WebView2 and desktop shortcut |
+| `dist\portable\UltraFormatter.exe` | Self-contained portable executable; keep `Assets` beside it |
 | `dist\UltraFormatter.apk` | Debug APK, when Gradle and the Android SDK are available |
+| `build\payload\` | Intermediate publish folder used to build the installer |
+
+The installer is per-user by default and installs to `%LOCALAPPDATA%\Programs\UltraFormatter`; the directory page can change that. It adds a Start Menu shortcut and an uninstaller. WebView2 and the desktop shortcut are optional tasks, and WebView2 is downloaded only when the runtime is actually missing. Building the installer needs [Inno Setup 6](https://jrsoftware.org/isdl.php); if it is not installed, run `winget install --id JRSoftware.InnoSetup -e`.
 
 The APK step copies `Assets` into `mobile\android\app\src\main\assets\www`, runs `gradle assembleDebug`, and copies the result to `dist\UltraFormatter.apk`. If the SDK or Gradle is missing, `build.bat` explains what to install and still leaves a successful EXE build in place. Run `build.bat apk` to make the APK step required.
 
@@ -111,6 +126,27 @@ Long paragraphs can be justified so both edges line up.
 ```
 
 Use `::: left` to return a block to the default. The toolbar buttons and `Ctrl+Shift+L/C/R/J` insert or toggle these wrappers. BBCode-style `[center]…[/center]`, `[right]…[/right]` and `[justify]…[/justify]` are also accepted.
+
+Alignment moves more than text. Code blocks, diffs, tables, math, callouts and cards are atomic boxes, so centre and right alignment move the whole box while keeping code and tabular text readable inside it. Placing the caret anywhere inside a fenced code or diff block selects the entire block, and toggling the same alignment removes the wrapper again.
+
+### Typography
+
+The **Design** panel has body, heading and code font pickers plus body size, line height and page margin sliders. These values are document front matter, so each document can use its own typography:
+
+```yaml
+---
+font: serif            # theme, sans, serif, humanist, geometric, rounded, mono
+heading_font: display  # theme, sans, display, serif, rounded, humanist, mono
+code_font: cascadia    # theme, cascadia, consolas, courier, ui, fira
+font_size: 16          # 10–32 px
+line_height: 1.7
+page_margin: 64
+---
+```
+
+The body size scales text, headings, code, diffs, tables, math and captions together. The body font applies everywhere by default; heading and code fonts only override those specific elements. Use `::: font-serif`, `::: font-mono`, `::: font-display` and similar directives to switch the font for one block, including code or tables inside it.
+
+`Ctrl+Alt+.` and `Ctrl+Alt+,` change the body size by one pixel, and `Ctrl+Alt+0` resets it to the theme default. Double-click the zoom percentage in the status bar to reset preview zoom.
 
 ### Templates
 
@@ -245,6 +281,9 @@ numbering: true
 page_size: A4
 orientation: portrait
 align: left
+font: theme
+heading_font: theme
+code_font: theme
 font_size: 16
 line_height: 1.7
 page_margin: 64
@@ -269,6 +308,7 @@ Set `breaks: false` to join single newlines into paragraphs. Set `title_block: f
 | `Ctrl+1` … `Ctrl+3` | Heading levels |
 | `Ctrl+Shift+7`, `Ctrl+Shift+8` | Numbered and bulleted list |
 | `Ctrl+Shift+L/C/R/J` | Align left, centre, right, justify |
+| `Ctrl+Alt+.`, `Ctrl+Alt+,`, `Ctrl+Alt+0` | Larger, smaller, reset body text |
 | `Ctrl+F` | Find and replace |
 | `Ctrl+Shift+P` | Toggle the Design panel |
 | `Ctrl+Shift+E`, `Ctrl+Shift+V` | Editor-only, preview-only |
@@ -309,13 +349,17 @@ Assets/
 MainWindow.xaml       Native window and title bar
 MainWindow.xaml.cs    WebView2 host, file dialogs, PDF rendering, state I/O
 mobile/android/       Android WebView wrapper
-build.bat             EXE and APK build script
+installer/            Inno Setup installer definition
+build.bat             Installer, portable and APK build script
 ```
 
 ## Troubleshooting
 
 **The window opens but the content is blank.**
-Make sure `Assets` is next to the executable. Run from the publish folder or use `build.bat exe`; do not copy the `.exe` alone.
+Make sure `Assets` is next to the executable. Use `build.bat portable` or the installer; do not copy the `.exe` alone.
+
+**Windows warns about an unknown publisher.**
+The installer is not code-signed. Choose **More info → Run anyway**, or sign `dist\UltraFormatter-Setup.exe` with your own certificate before distribution.
 
 **A WebView2 error appears at startup.**
 Install the Microsoft Edge WebView2 Runtime. Windows 11 normally includes it.
@@ -330,7 +374,7 @@ The app clears its WebView2 disk cache on launch. If you still see old assets, c
 Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and install Gradle 8.9+ or open `mobile\android` in Android Studio once to generate the wrapper. The APK step needs SDK platform 35 and build-tools.
 
 **Math does not render.**
-KaTeX is bundled under `Assets/vendor/katex`. If that folder is missing from a publish output, rebuild with `build.bat exe`.
+KaTeX is bundled under `Assets/vendor/katex`. If that folder is missing from a publish output, rebuild with `build.bat portable` or `build.bat exe`.
 
 ## Status
 

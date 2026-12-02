@@ -6,6 +6,8 @@ set "TARGET=%~1"
 if "%TARGET%"=="" set "TARGET=all"
 
 if /i "%TARGET%"=="exe" goto :only_exe
+if /i "%TARGET%"=="installer" goto :only_exe
+if /i "%TARGET%"=="portable" goto :only_portable
 if /i "%TARGET%"=="apk" goto :only_apk
 if /i "%TARGET%"=="all" goto :build_all
 if /i "%TARGET%"=="help" goto :usage
@@ -19,12 +21,15 @@ goto :usage
 echo.
 echo Ultra Formatter build script
 echo.
-echo   build.bat          Build the Windows EXE and, if the Android toolchain
-echo                      is installed, the APK.
-echo   build.bat exe      Build the Windows EXE only.
-echo   build.bat apk      Build the Android APK only.
-echo   build.bat help     Show this message.
+echo   build.bat            Build the Windows installer and, if the Android
+echo                        toolchain is installed, the APK.
+echo   build.bat exe        Build the Windows installer only.
+echo   build.bat installer  Same as build.bat exe.
+echo   build.bat portable   Build an unpacked portable copy (no installer).
+echo   build.bat apk        Build the Android APK only.
+echo   build.bat help       Show this message.
 echo.
+echo The installer needs Inno Setup 6 (https://jrsoftware.org/isdl.php).
 echo Output goes to dist\.
 echo.
 exit /b 0
@@ -38,6 +43,11 @@ goto :done
 
 :only_exe
 call :build_exe
+if errorlevel 1 exit /b 1
+goto :done
+
+:only_portable
+call :build_portable
 if errorlevel 1 exit /b 1
 goto :done
 
@@ -58,21 +68,11 @@ echo   %CD%\dist
 echo.
 exit /b 0
 
-rem ------------------------------------------------------------------ EXE
+rem ------------------------------------------------------------------ helpers
 
-:build_exe
-echo.
-echo === Building Windows executable ===
-where dotnet >nul 2>&1
-if errorlevel 1 (
-    echo [EXE] The .NET SDK was not found on PATH.
-    echo       Install .NET 10 SDK from https://dotnet.microsoft.com/download
-    exit /b 1
-)
-
-if not exist "dist" mkdir "dist"
-if exist "dist\win-x64" rmdir /s /q "dist\win-x64"
-
+:publish_app
+rem %~1 is the output folder for the self-contained single-file app.
+if exist "%~1" rmdir /s /q "%~1"
 dotnet publish "UltraFormatter.csproj" ^
     -c Release ^
     -r win-x64 ^
@@ -81,23 +81,90 @@ dotnet publish "UltraFormatter.csproj" ^
     -p:IncludeNativeLibrariesForSelfExtract=true ^
     -p:EnableCompressionInSingleFile=true ^
     -p:DebugType=None ^
-    -o "dist\win-x64"
+    -o "%~1"
 if errorlevel 1 (
     echo [EXE] dotnet publish failed.
     exit /b 1
 )
 
-if not exist "dist\win-x64\UltraFormatter.exe" (
+if not exist "%~1\UltraFormatter.exe" (
     echo [EXE] Publish finished but UltraFormatter.exe was not produced.
     exit /b 1
 )
-
-copy /y "dist\win-x64\UltraFormatter.exe" "dist\UltraFormatter.exe" >nul
-if errorlevel 1 (
-    echo [EXE] Could not copy the executable into dist\.
+if not exist "%~1\Assets\index.html" (
+    echo [EXE] Publish finished but the Assets folder is missing.
     exit /b 1
 )
-echo [EXE] dist\UltraFormatter.exe
+exit /b 0
+
+:find_iscc
+set "ISCC="
+if defined INNO_SETUP if exist "%INNO_SETUP%\ISCC.exe" set "ISCC=%INNO_SETUP%\ISCC.exe"
+if not defined ISCC for /f "delims=" %%I in ('where iscc 2^>nul') do if not defined ISCC set "ISCC=%%I"
+if not defined ISCC if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if not defined ISCC if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+exit /b 0
+
+rem ------------------------------------------------------------------ installer
+
+:build_exe
+echo.
+echo === Building Windows installer ===
+where dotnet >nul 2>&1
+if errorlevel 1 (
+    echo [EXE] The .NET SDK was not found on PATH.
+    echo       Install .NET 10 SDK from https://dotnet.microsoft.com/download
+    exit /b 1
+)
+
+call :find_iscc
+if not defined ISCC (
+    echo [EXE] Inno Setup 6 was not found.
+    echo       Install it with:
+    echo         winget install --id JRSoftware.InnoSetup -e
+    echo       or download it from https://jrsoftware.org/isdl.php
+    echo       Then run this script again.
+    exit /b 1
+)
+
+if not exist "dist" mkdir "dist"
+call :publish_app "build\payload"
+if errorlevel 1 exit /b 1
+
+echo [EXE] Compiling installer with Inno Setup...
+"%ISCC%" "/DPayloadDir=%CD%\build\payload" "installer\UltraFormatter.iss"
+if errorlevel 1 (
+    echo [EXE] Inno Setup failed.
+    exit /b 1
+)
+
+if not exist "dist\UltraFormatter-Setup.exe" (
+    echo [EXE] Setup finished but dist\UltraFormatter-Setup.exe was not produced.
+    exit /b 1
+)
+echo [EXE] dist\UltraFormatter-Setup.exe
+exit /b 0
+
+rem ------------------------------------------------------------------ portable
+
+:build_portable
+echo.
+echo === Building portable copy ===
+where dotnet >nul 2>&1
+if errorlevel 1 (
+    echo [EXE] The .NET SDK was not found on PATH.
+    echo       Install .NET 10 SDK from https://dotnet.microsoft.com/download
+    exit /b 1
+)
+
+if not exist "dist" mkdir "dist"
+call :publish_app "dist\portable"
+if errorlevel 1 exit /b 1
+
+copy /y "README.md" "dist\portable\README.md" >nul
+echo [EXE] dist\portable\UltraFormatter.exe
+echo       Keep the Assets folder next to the executable.
 exit /b 0
 
 rem ------------------------------------------------------------------ APK
