@@ -182,6 +182,7 @@ if not exist "mobile\android\app\build.gradle" (
 
 set "SDK=%ANDROID_HOME%"
 if "%SDK%"=="" set "SDK=%ANDROID_SDK_ROOT%"
+if "%SDK%"=="" if exist "%LOCALAPPDATA%\Android\Sdk" set "SDK=%LOCALAPPDATA%\Android\Sdk"
 if "%SDK%"=="" (
     echo [APK] Android SDK not found.
     echo       Set ANDROID_HOME or ANDROID_SDK_ROOT, then run this script again.
@@ -198,6 +199,18 @@ if not exist "%SDK%" (
 set "GRADLE="
 for /f "delims=" %%G in ('where gradle 2^>nul') do if not defined GRADLE set "GRADLE=%%G"
 if not defined GRADLE if exist "mobile\android\gradlew.bat" set "GRADLE=%CD%\mobile\android\gradlew.bat"
+if not defined GRADLE (
+    rem Android Studio keeps downloaded distributions here even when Gradle is
+    rem not on PATH. Prefer a Gradle 8 distribution for AGP 8.7.
+    for /d %%D in ("%USERPROFILE%\.gradle\wrapper\dists\gradle-8.*") do (
+        for /f "delims=" %%G in ('dir /b /s "%%~fD\gradle.bat" 2^>nul') do if not defined GRADLE set "GRADLE=%%G"
+    )
+    if not defined GRADLE (
+        for /d %%D in ("%USERPROFILE%\.gradle\wrapper\dists\gradle-*") do (
+            for /f "delims=" %%G in ('dir /b /s "%%~fD\gradle.bat" 2^>nul') do if not defined GRADLE set "GRADLE=%%G"
+        )
+    )
+)
 if not defined GRADLE (
     echo [APK] Gradle was not found.
     echo       Install Gradle 8.9+ or open mobile\android in Android Studio once
