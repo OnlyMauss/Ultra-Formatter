@@ -68,11 +68,19 @@
           const data = await fontCache.get(file);
           return block.replace(/src:[^;}]+/, 'src:url(data:font/woff2;base64,' + data + ') format("woff2")');
         } catch (error) {
-          return '';
+          return block;
         }
       }));
 
-      return embedded.join('');
+      // Keep the whole KaTeX stylesheet (layout, spacing, mathml hiding) and
+      // only swap the font URLs for embedded copies. Returning just the
+      // @font-face blocks made exported math render its MathML fallback on top
+      // of the visual HTML.
+      let output = css;
+      for (let index = 0; index < blocks.length; index++) {
+        output = output.replace(blocks[index], embedded[index]);
+      }
+      return output;
     })().catch(() => '');
 
     return katexPromise;
@@ -139,6 +147,7 @@ body {
 .pages { display: flex; flex-direction: column; align-items: center; gap: 26px; padding: 72px 20px 64px; }
 .page {
   position: relative;
+  box-sizing: border-box;
   width: ${width}mm;
   height: ${height}mm;
   min-height: ${height}mm;
@@ -188,9 +197,9 @@ body {
   background: rgba(255,255,255,.7); border: 1px solid rgba(15,23,42,.08);
   padding: 4px 9px; border-radius: 999px; backdrop-filter: blur(6px);
 }
-@media (max-width: 900px) {
-  .page { width: 100% !important; height: auto !important; min-height: 0 !important; padding: 28px !important; }
-  .page-body { overflow: visible !important; }
+@media screen and (max-width: 900px) {
+  .pages { padding: 16px 8px 32px; align-items: flex-start; overflow-x: auto; }
+  .export-bar { max-width: calc(100vw - 24px); }
 }
 @media print {
   html, body { background: #fff !important; }

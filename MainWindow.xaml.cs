@@ -341,7 +341,9 @@ public partial class MainWindow : Window
                         await RenderPdfAsync(
                             GetString(root, "html") ?? "",
                             dlg.FileName,
-                            pageSize);
+                            pageSize,
+                            GetDouble(root, "pageWidthIn", 0),
+                            GetDouble(root, "pageHeightIn", 0));
                         Reply(rid, new { path = dlg.FileName, name = Path.GetFileName(dlg.FileName) });
                         break;
                     }
@@ -846,7 +848,12 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- pdf
 
-    private async Task RenderPdfAsync(string html, string pdfPath, string pageSize)
+    private async Task RenderPdfAsync(
+        string html,
+        string pdfPath,
+        string pageSize,
+        double pageWidthIn = 0,
+        double pageHeightIn = 0)
     {
         if (_environment == null)
         {
@@ -917,20 +924,48 @@ public partial class MainWindow : Window
                 printSettings.MarginRight = 0;
                 printSettings.ScaleFactor = 1.0;
 
-                switch (pageSize?.Trim().ToUpperInvariant())
+                if (pageWidthIn > 1 && pageHeightIn > 1)
                 {
-                    case "LETTER":
-                        printSettings.PageWidth = 8.5;
-                        printSettings.PageHeight = 11;
-                        break;
-                    case "LEGAL":
-                        printSettings.PageWidth = 8.5;
-                        printSettings.PageHeight = 14;
-                        break;
-                    default:
-                        printSettings.PageWidth = 8.27;
-                        printSettings.PageHeight = 11.69;
-                        break;
+                    printSettings.PageWidth = pageWidthIn;
+                    printSettings.PageHeight = pageHeightIn;
+                }
+                else
+                {
+                    switch (pageSize?.Trim().ToUpperInvariant())
+                    {
+                        case "A3":
+                            printSettings.PageWidth = 11.69;
+                            printSettings.PageHeight = 16.54;
+                            break;
+                        case "A5":
+                            printSettings.PageWidth = 5.83;
+                            printSettings.PageHeight = 8.27;
+                            break;
+                        case "B5":
+                            printSettings.PageWidth = 6.93;
+                            printSettings.PageHeight = 9.84;
+                            break;
+                        case "LETTER":
+                            printSettings.PageWidth = 8.5;
+                            printSettings.PageHeight = 11;
+                            break;
+                        case "LEGAL":
+                            printSettings.PageWidth = 8.5;
+                            printSettings.PageHeight = 14;
+                            break;
+                        case "TABLOID":
+                            printSettings.PageWidth = 11;
+                            printSettings.PageHeight = 17;
+                            break;
+                        case "EXECUTIVE":
+                            printSettings.PageWidth = 7.25;
+                            printSettings.PageHeight = 10.5;
+                            break;
+                        default:
+                            printSettings.PageWidth = 8.27;
+                            printSettings.PageHeight = 11.69;
+                            break;
+                    }
                 }
 
                 var printed = await webView.CoreWebView2.PrintToPdfAsync(pdfPath, printSettings);

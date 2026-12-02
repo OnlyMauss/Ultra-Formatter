@@ -12,9 +12,14 @@
   const MONO = '"Cascadia Code", "Cascadia Mono", Consolas, "SF Mono", ui-monospace, monospace';
 
   const PAGE_SIZES = {
+    A3: { width: 297, height: 420, label: 'A3' },
     A4: { width: 210, height: 297, label: 'A4' },
+    A5: { width: 148, height: 210, label: 'A5' },
+    B5: { width: 176, height: 250, label: 'B5' },
     Letter: { width: 215.9, height: 279.4, label: 'Letter' },
-    Legal: { width: 215.9, height: 355.6, label: 'Legal' }
+    Legal: { width: 215.9, height: 355.6, label: 'Legal' },
+    Tabloid: { width: 279.4, height: 431.8, label: 'Tabloid' },
+    Executive: { width: 184.15, height: 266.7, label: 'Executive' }
   };
 
   function hexToRgb(hex) {
@@ -446,7 +451,7 @@
   print-color-adjust: exact;
   -webkit-print-color-adjust: exact;
   padding: var(--doc-pad);
-  min-height: 100%;
+  min-height: var(--doc-page-height, 100%);
 }
 .ultra-doc *, .ultra-doc *::before, .ultra-doc *::after { box-sizing: border-box; }
 .ultra-doc > *:first-child { margin-top: 0; }
@@ -876,6 +881,9 @@
 .ultra-doc .align-center { text-align: center; }
 .ultra-doc .align-right { text-align: right; }
 .ultra-doc .align-justify { text-align: justify; }
+.ultra-doc .align-left { text-align: left; }
+.ultra-doc .align-center p, .ultra-doc .align-right p,
+.ultra-doc .align-justify p, .ultra-doc .align-left p { text-indent: 0; }
 .ultra-doc .align-center > *:last-child, .ultra-doc .align-right > *:last-child { margin-bottom: 0; }
 .ultra-doc .block-small { font-size: .85em; color: var(--doc-muted); }
 .ultra-doc .block-large { font-size: 1.16em; }
@@ -1162,9 +1170,32 @@
 
   function formatPageSize(value) {
     const key = String(value || '').trim().toLowerCase();
-    if (key === 'letter') return PAGE_SIZES.Letter;
-    if (key === 'legal') return PAGE_SIZES.Legal;
-    return PAGE_SIZES.A4;
+    const match = Object.keys(PAGE_SIZES).find((name) => name.toLowerCase() === key);
+    return PAGE_SIZES[match || 'A4'];
+  }
+
+  function isLandscape(meta) {
+    const source = meta || {};
+    const orientation = String(source.orientation || '').trim().toLowerCase();
+    if (orientation === 'landscape' || orientation === 'wide') return true;
+    if (orientation === 'portrait') return false;
+    return truthy(source.landscape, false);
+  }
+
+  function pageDims(meta) {
+    const source = meta || {};
+    const base = formatPageSize(source.page_size);
+    const key = Object.keys(PAGE_SIZES).find(
+      (name) => name.toLowerCase() === String(source.page_size || 'A4').trim().toLowerCase()) || 'A4';
+    const landscape = isLandscape(source);
+    return {
+      key,
+      label: base.label,
+      landscape,
+      orientation: landscape ? 'landscape' : 'portrait',
+      width: landscape ? base.height : base.width,
+      height: landscape ? base.width : base.height
+    };
   }
 
   function build(meta, options) {
@@ -1178,9 +1209,12 @@
     const size = readNumber(meta.font_size, theme.baseSize, 12, 24);
     const line = readNumber(meta.line_height, 1.7, 1.15, 2.4);
     const pad = readNumber(meta.page_margin, 64, 16, 160);
-    const page = formatPageSize(meta.page_size);
+    const page = pageDims(meta);
     const pageWidth = Math.round(page.width * 96 / 25.4);
     const pageHeight = Math.round(page.height * 96 / 25.4);
+    const align = ['left', 'center', 'right', 'justify'].includes(String(meta.align || '').toLowerCase())
+      ? String(meta.align).toLowerCase()
+      : '';
 
     const css = `
 /* ---- theme: ${theme.label} ---- */
@@ -1194,6 +1228,7 @@
 }
 ${baseCss()}
 ${theme.extra || ''}
+${align ? `.ultra-doc { text-align: ${align}; }` : ''}
 ${printOverride(theme)}
 @page { size: ${page.width}mm ${page.height}mm; margin: 0; }
 `;
@@ -1218,9 +1253,12 @@ ${printOverride(theme)}
   }
 
   function pageMeta(meta) {
-    const page = formatPageSize((meta || {}).page_size);
+    const page = pageDims(meta);
     return {
-      key: String((meta || {}).page_size || 'A4'),
+      key: page.key,
+      label: page.label,
+      landscape: page.landscape,
+      orientation: page.orientation,
       width: page.width,
       height: page.height,
       widthPx: Math.round(page.width * 96 / 25.4),

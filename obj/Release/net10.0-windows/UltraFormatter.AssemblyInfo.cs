@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyDescriptionAttribute("A fast, local-first report and document formatter for Windows.")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1ef6522544b4057591542c5eb9584aac764fec42")]
 [assembly: System.Reflection.AssemblyProductAttribute("Ultra Formatter")]
 [assembly: System.Reflection.AssemblyTitleAttribute("UltraFormatter")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

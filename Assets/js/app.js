@@ -915,7 +915,9 @@
         font: meta.font_size || '',
         line: meta.line_height || '',
         margin: meta.page_margin || '',
-        page: meta.page_size || ''
+        page: meta.page_size || '',
+        orientation: UltraDocStyle.pageMeta(meta).orientation,
+        align: meta.align || ''
       });
 
       if (signature !== docCssSignature) {
@@ -1105,8 +1107,16 @@
       $('#lineHeightVal').textContent = lineHeight.toFixed(2);
       $('#pageMarginVal').textContent = margin;
 
-      const pageSize = String(meta.page_size || 'A4');
-      $$('#pageSizeRow button').forEach((button) => button.classList.toggle('on', button.dataset.size.toLowerCase() === pageSize.toLowerCase()));
+      const pageSize = UltraDocStyle.pageMeta(meta).key;
+      const pageSelect = $('#pageSizeSelect');
+      if (pageSelect && document.activeElement !== pageSelect) pageSelect.value = pageSize;
+      const orientation = UltraDocStyle.pageMeta(meta).landscape ? 'landscape' : 'portrait';
+      $$('#orientationRow button').forEach((button) => button.classList.toggle('on', button.dataset.orient === orientation));
+
+      const align = ['left', 'center', 'right', 'justify'].includes(String(meta.align || '').toLowerCase())
+        ? String(meta.align).toLowerCase()
+        : 'left';
+      $$('#bodyAlignRow button').forEach((button) => button.classList.toggle('on', button.dataset.align === align));
 
       $('#optTitleBlock').checked = truthy(meta.title_block, true);
       $('#optCover').checked = truthy(meta.cover, false);
@@ -1149,8 +1159,9 @@
     reset() {
       this.write(null, [
         'theme', 'accent', 'font_size', 'line_height', 'page_margin',
-        'page_size', 'page_numbers', 'header', 'footer', 'cover', 'toc',
-        'numbering', 'breaks', 'title_block', 'toc_depth', 'toc_title'
+        'page_size', 'orientation', 'landscape', 'align', 'page_numbers',
+        'header', 'footer', 'cover', 'toc', 'numbering', 'breaks',
+        'title_block', 'toc_depth', 'toc_title'
       ]);
       this.sync();
       UI.toast('Design reset to defaults');
@@ -1165,6 +1176,8 @@
       if (meta.line_height) patch.line_height = meta.line_height;
       if (meta.page_margin) patch.page_margin = meta.page_margin;
       if (meta.page_size) patch.page_size = meta.page_size;
+      if (meta.orientation) patch.orientation = meta.orientation;
+      if (meta.align) patch.align = meta.align;
       if (!Object.keys(patch).length) {
         UI.toast('Nothing to apply');
         return;
@@ -1243,11 +1256,14 @@
       try {
         UI.status('Preparing PDF…', true);
         const report = await this.build();
+        const page = UltraDocStyle.pageMeta(report.meta || {});
         const response = await Native.request('save-pdf', {
           html: report.html,
           suggestedName: report.suggestedName,
           initialDir: this.initialDir(),
-          pageSize: report.meta.page_size || 'A4'
+          pageSize: page.key,
+          pageWidthIn: page.width / 25.4,
+          pageHeightIn: page.height / 25.4
         }, 90000);
         if (response.canceled) {
           UI.status('Export canceled');
@@ -1314,6 +1330,111 @@
       const before = editor.value.slice(0, start);
       const lead = start === 0 || /\n\n$/.test(before) ? '' : (/\n$/.test(before) ? '\n' : '\n\n');
       Editor.insertText(lead + text, lead.length + (typeof caret === 'number' ? caret : text.length));
+    },
+
+    align(alignment) {
+      if (inFence(editor.value, editor.selectionStart)) {
+        UI.toast('Alignment is not available inside a code block', 'error');
+        return;
+      }
+
+      const alignments = ['left', 'center', 'right', 'justify'];
+      if (!alignments.includes(alignment)) return;
+
+      const value = editor.value;
+      const selectionStart = editor.selectionStart;
+      const selectionEnd = editor.selectionEnd;
+      const { lines, offsets, entries } = scanDirectives(value);
+
+      const lineAt = (position) => {
+        let low = 0;
+        let high = offsets.length - 1;
+        while (low < high) {
+          const mid = Math.ceil((low + high) / 2);
+          if (offsets[mid] <= position) low = mid;
+          else high = mid - 1;
+        }
+        return low;
+      };
+
+      const startLine = lineAt(selectionStart);
+      const endLine = lineAt(selectionEnd > selectionStart && value[selectionEnd - 1] === '\n'
+        ? selectionEnd - 1
+        : selectionEnd);
+
+      let enclosing = null;
+      for (const entry of entries) {
+        if (!alignments.includes(entry.name)) continue;
+        if (entry.openLine <= startLine && (entry.closeLine < 0 || startLine <= entry.closeLine)) {
+          enclosing = entry;
+        }
+      }
+
+      if (enclosing) {
+        if (enclosing.name === alignment) {
+          // Toggling the active alignment removes the wrapper.
+          const lineStart = offsets[enclosing.openLine];
+          const lineEnd = lineStart + lines[enclosing.openLine].length;
+          if (enclosing.closeLine > enclosing.openLine) {
+            const blockEnd = offsets[enclosing.closeLine] + lines[enclosing.closeLine].length;
+            const innerStart = lineEnd + 1;
+            const innerEnd = offsets[enclosing.closeLine];
+            const inner = value.slice(innerStart, innerEnd);
+            const trailing = value[blockEnd] === '\n' ? 1 : 0;
+            const caret = lineStart + Math.max(0, inner.replace(/\n$/, '').length);
+            Editor.replace(lineStart, blockEnd + trailing, inner, lineStart, caret);
+          } else {
+            const trailing = value[lineEnd] === '\n' ? 1 : 0;
+            Editor.replace(lineStart, lineEnd + trailing, '', lineStart, lineStart);
+          }
+          UI.status('Alignment cleared', true);
+          return;
+        }
+
+        const oldLine = lines[enclosing.openLine];
+        const newLine = oldLine.replace(
+          /^(\s{0,3}:::[ \t]*)([A-Za-z][\w-]*)/,
+          (match, prefix) => prefix + alignment
+        );
+        const lineStart = offsets[enclosing.openLine];
+        const lineEnd = lineStart + oldLine.length;
+        const delta = newLine.length - oldLine.length;
+        let nextStart = selectionStart;
+        let nextEnd = selectionEnd;
+        if (nextStart >= lineEnd) {
+          nextStart += delta;
+          nextEnd += delta;
+        } else if (nextStart > lineStart) {
+          nextStart = lineStart + newLine.length;
+          nextEnd = nextStart;
+        }
+        Editor.replace(lineStart, lineEnd, newLine, nextStart, nextEnd);
+        UI.status('Alignment: ' + alignment, true);
+        return;
+      }
+
+      const lineStart = offsets[startLine];
+      const lineEnd = offsets[endLine] + lines[endLine].length;
+      const block = value.slice(lineStart, lineEnd).replace(/\s+$/, '');
+      const currentDirective = entries.find((entry) => entry.openLine === startLine);
+
+      if (!block.trim()) {
+        const snippet = '::: ' + alignment + '\nText.\n:::';
+        const innerStart = lineStart + alignment.length + 5;
+        Editor.replace(lineStart, lineStart, snippet, innerStart, innerStart + 4);
+        return;
+      }
+
+      let wrapStart = lineStart;
+      let wrapEnd = lineEnd;
+      if (currentDirective && currentDirective.closeLine > currentDirective.openLine) {
+        wrapStart = offsets[currentDirective.openLine];
+        wrapEnd = offsets[currentDirective.closeLine] + lines[currentDirective.closeLine].length;
+      }
+
+      const wrapped = '::: ' + alignment + '\n' + value.slice(wrapStart, wrapEnd) + '\n:::';
+      Editor.replace(wrapStart, wrapEnd, wrapped, wrapStart, wrapStart + wrapped.length);
+      UI.status('Alignment: ' + alignment, true);
     },
 
     run(command) {
@@ -1448,6 +1569,19 @@
 
         case 'center':
           this.block('::: center\nCentered text.\n:::\n', 12);
+          break;
+
+        case 'align-left':
+          this.align('left');
+          break;
+        case 'align-center':
+          this.align('center');
+          break;
+        case 'align-right':
+          this.align('right');
+          break;
+        case 'align-justify':
+          this.align('justify');
           break;
 
         case 'definition':
@@ -1633,7 +1767,10 @@
     { cmd: 'kbd', label: 'Keyboard key', icon: 'i-code' },
     { cmd: 'spoiler', label: 'Spoiler', icon: 'i-eye' },
     { cmd: 'smallcaps', label: 'Small caps', icon: 'i-word' },
-    { cmd: 'center', label: 'Centered block', icon: 'i-layout' },
+    { cmd: 'align-left', label: 'Align left', icon: 'i-align-left' },
+    { cmd: 'align-center', label: 'Align center', icon: 'i-align-center' },
+    { cmd: 'align-right', label: 'Align right', icon: 'i-align-right' },
+    { cmd: 'align-justify', label: 'Justify both edges', icon: 'i-align-justify' },
     { cmd: 'quote-pull', label: 'Pull quote', icon: 'i-quote' },
     { cmd: 'definition', label: 'Definition list', icon: 'i-book' },
     { cmd: 'changes', label: 'Change log', icon: 'i-diff' },
@@ -1661,6 +1798,67 @@
     const before = value.slice(0, position);
     const fences = before.match(/^ {0,3}(?:```|~~~)/gm);
     return fences ? fences.length % 2 === 1 : false;
+  }
+
+  // Scan block directives so the editor can tell which wrapper surrounds the
+  // caret. Code fences are skipped so example markup never affects the state.
+  function scanDirectives(value) {
+    const lines = value.split('\n');
+    const offsets = [];
+    const entries = [];
+    const stack = [];
+    let cursor = 0;
+    let fence = '';
+    let fenceLength = 0;
+
+    for (const line of lines) {
+      offsets.push(cursor);
+      cursor += line.length + 1;
+    }
+
+    for (let index = 0; index < lines.length; index++) {
+      const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(lines[index]);
+      if (fenceMatch) {
+        const token = fenceMatch[1];
+        if (!fence) {
+          fence = token[0];
+          fenceLength = token.length;
+          continue;
+        }
+        if (token[0] === fence && token.length >= fenceLength) {
+          fence = '';
+          fenceLength = 0;
+          continue;
+        }
+      }
+      if (fence) continue;
+
+      const match = /^ {0,3}:::[ \t]*([A-Za-z][\w-]*)?(?:[ \t]+.*)?$/.exec(lines[index]);
+      if (!match) continue;
+      if (!match[1]) {
+        const entry = stack.pop();
+        if (entry) entry.closeLine = index;
+        continue;
+      }
+      const entry = { name: match[1], openLine: index, closeLine: -1 };
+      stack.push(entry);
+      entries.push(entry);
+    }
+
+    return { lines, offsets, entries, stack };
+  }
+
+  function alignmentAt(value, position) {
+    const { entries } = scanDirectives(value);
+    const line = value.slice(0, position).split('\n').length - 1;
+    let active = '';
+    for (const entry of entries) {
+      if (!['left', 'center', 'right', 'justify'].includes(entry.name)) continue;
+      if (entry.openLine <= line && (entry.closeLine < 0 || line <= entry.closeLine)) {
+        active = entry.name;
+      }
+    }
+    return active;
   }
 
   function continueList(event) {
@@ -1758,6 +1956,18 @@
       } else if (key === 's') {
         event.preventDefault();
         Exporter.saveSource(true);
+      } else if (key === 'l') {
+        event.preventDefault();
+        Commands.run('align-left');
+      } else if (key === 'c') {
+        event.preventDefault();
+        Commands.run('align-center');
+      } else if (key === 'r') {
+        event.preventDefault();
+        Commands.run('align-right');
+      } else if (key === 'j') {
+        event.preventDefault();
+        Commands.run('align-justify');
       } else if (event.code === 'Digit7') {
         event.preventDefault();
         Commands.run('ol');
@@ -1857,6 +2067,11 @@
     set('ol', /^ {0,3}\d+[.)] /.test(line));
     set('task', /^ {0,3}[-*+] \[[ xX]\] /.test(line));
     set('quote', /^ {0,3}> /.test(line));
+
+    const blockAlign = alignmentAt(value, end);
+    for (const alignment of ['left', 'center', 'right', 'justify']) {
+      set('align-' + alignment, blockAlign === alignment);
+    }
   }
 
   async function newDocument() {
@@ -2106,10 +2321,26 @@
 
     // Design
     $('#accentPick').addEventListener('input', (event) => Design.setAccent(event.target.value));
-    $$('#pageSizeRow button').forEach((button) => {
-      button.addEventListener('click', () => {
-        Design.write({ page_size: button.dataset.size });
+    const pageSelect = $('#pageSizeSelect');
+    if (pageSelect) {
+      pageSelect.addEventListener('change', () => {
+        Design.write({ page_size: pageSelect.value });
         Design.sync();
+        Render.now();
+      });
+    }
+    $$('#orientationRow button').forEach((button) => {
+      button.addEventListener('click', () => {
+        Design.write({ orientation: button.dataset.orient, landscape: null });
+        Design.sync();
+        Render.now();
+      });
+    });
+    $$('#bodyAlignRow button').forEach((button) => {
+      button.addEventListener('click', () => {
+        Design.write({ align: button.dataset.align });
+        Design.sync();
+        Render.now();
       });
     });
 

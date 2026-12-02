@@ -61,3 +61,5 @@ D:\ultra-formatter\obj\Release\net10.0-windows\refint\UltraFormatter.dll
 D:\ultra-formatter\obj\Release\net10.0-windows\UltraFormatter.pdb
 D:\ultra-formatter\obj\Release\net10.0-windows\UltraFormatter.genruntimeconfig.cache
 D:\ultra-formatter\obj\Release\net10.0-windows\ref\UltraFormatter.dll
+D:\ultra-formatter\bin\Release\net10.0-windows\Assets\js\host-android.js
+D:\ultra-formatter\obj\Release\net10.0-windows\UltraFormatter.sourcelink.json

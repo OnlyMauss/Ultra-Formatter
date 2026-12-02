@@ -14,6 +14,7 @@
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/js/content.js")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/js/docstyle.js")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/js/export.js")]
+[assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/js/host-android.js")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/js/parser.js")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/vendor/katex/fonts/katex_ams-regular.woff2")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("assets/vendor/katex/fonts/katex_caligraphic-bold.woff2")]

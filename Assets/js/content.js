@@ -383,6 +383,269 @@ Yours sincerely,
 **Your Name**  
 Role, Organisation
 `
+    },
+    {
+      id: 'article',
+      name: 'Article / blog post',
+      icon: 'i-scroll',
+      description: 'Editorial layout with standfirst, byline and pull quote.',
+      source: `---
+title: A title that earns the click
+subtitle: A standfirst that tells the reader exactly what they will get.
+author: By Your Name
+date: December 2026
+kicker: Essay
+theme: newspaper
+toc: false
+align: left
+---
+
+The opening paragraph should carry the reader forward. State the idea, the tension and why it matters now, in two or three sentences.
+
+## The argument
+
+Build the case in short sections. One idea per paragraph, and a concrete example wherever an abstraction appears.
+
+::: quote A pull quote
+A single sentence worth isolating. Use it once, not in every section.
+:::
+
+## What changes
+
+Close with the consequence for the reader. Avoid a summary that repeats what you have already said.
+
+*Published in Example Magazine.*
+`
+    },
+    {
+      id: 'chapter',
+      name: 'Book chapter',
+      icon: 'i-book',
+      description: 'Chapter opener, drop cap, scene break and endnotes.',
+      source: `---
+title: Chapter One
+subtitle: The long way round
+author: Your Name
+date: ''
+kicker: Part I
+theme: academic
+toc: true
+numbering: true
+page_size: B5
+align: justify
+---
+
+::: dropcap
+The first paragraph of a chapter often opens with a drop cap. Keep it to a few lines and let the rest of the page breathe.
+:::
+
+The second paragraph continues the scene. Long-form text reads best with generous margins and a comfortable measure.
+
+## A section inside the chapter
+
+Sections keep a long chapter navigable without breaking the flow.
+
+::: center
+⁂
+:::
+
+A scene break can be as simple as a centred ornament.
+
+[^1]: Endnotes live at the end of the chapter or the book.
+`
+    },
+    {
+      id: 'resume',
+      name: 'Résumé / CV',
+      icon: 'i-doc',
+      description: 'Compact one-page CV with experience and skills.',
+      source: `---
+title: Your Name
+subtitle: Product designer · your@email.com · +1 555 0100
+author: ''
+date: ''
+theme: minimal
+title_block: true
+toc: false
+page_size: A4
+page_margin: 48
+align: left
+---
+
+## Experience
+
+**Senior Product Designer** — Example Company  
+*2022 – present*
+
+- Led the redesign of the core workflow, cutting task time by 34%.
+- Built the design system used by four product teams.
+- Mentored two junior designers.
+
+**Product Designer** — Another Company  
+*2019 – 2022*
+
+- Shipped the mobile onboarding flow from research to launch.
+- Ran quarterly usability studies with 12–20 participants.
+
+## Education
+
+**BFA, Design** — Example University, 2019
+
+## Skills
+
+Product strategy · Interaction design · Prototyping · Design systems · HTML/CSS · Research
+
+## Selected work
+
+::: card Case study
+A two-line summary of a project, the problem it solved and the measurable result.
+:::
+`
+    },
+    {
+      id: 'invoice',
+      name: 'Invoice',
+      icon: 'i-chart',
+      description: 'Bill-to details, line items, totals and payment terms.',
+      source: `---
+title: Invoice
+subtitle: 'INV-2026-014'
+author: Your Company
+date: December 1, 2026
+theme: minimal
+title_block: true
+toc: false
+page_size: A4
+page_margin: 56
+---
+
+**Bill to**
+
+Client Name  
+Client address line  
+client@example.com
+
+**From**
+
+Your Company  
+1 Example Street  
+billing@example.com
+
+| Description | Qty | Rate | Amount |
+| :--- | ---: | ---: | ---: |
+| Design discovery workshop | 1 | $1,200 | $1,200 |
+| Interface design | 24 | $120 | $2,880 |
+| Development handoff | 6 | $120 | $720 |
+| **Total** |  |  | **$4,800** |
+
+::: note Payment terms
+Due within 14 days. Bank details supplied separately. Late payments may incur a 2% monthly charge.
+:::
+
+Thank you for your business.
+`
+    },
+    {
+      id: 'slides',
+      name: 'Slide deck',
+      icon: 'i-grid',
+      description: 'Landscape slides separated by page breaks.',
+      source: `---
+title: Presentation title
+subtitle: One line that frames the talk
+author: Your Name
+date: December 2026
+theme: modern
+title_block: false
+toc: false
+page_size: A4
+orientation: landscape
+page_margin: 72
+align: left
+---
+
+::: center
+# A big opening statement
+
+One sentence of supporting text.
+:::
+
+::: pagebreak
+:::
+
+## The problem
+
+- What is broken today
+- Who feels it most
+- What it costs
+
+::: pagebreak
+:::
+
+## The proposal
+
+1. The change we make
+2. How we measure it
+3. When it ships
+
+::: pagebreak
+:::
+
+::: center
+# Thank you
+
+Questions and discussion.
+:::
+`
+    },
+    {
+      id: 'contract',
+      name: 'Contract',
+      icon: 'i-scroll',
+      description: 'Numbered clauses, definitions and signature block.',
+      source: `---
+title: Services Agreement
+subtitle: ''
+author: ''
+date: December 1, 2026
+theme: letter
+title_block: true
+toc: true
+numbering: true
+align: justify
+---
+
+# Parties
+
+This agreement is made between **Your Company** (“Provider”) and **Client Name** (“Client”) on December 1, 2026.
+
+# Definitions
+
+**Services** means the work described in Schedule A.  
+**Deliverables** means the materials delivered to the Client.
+
+# Scope
+
+The Provider will perform the Services with reasonable skill and care and in accordance with the agreed timetable.
+
+# Fees and payment
+
+The Client will pay the fees stated in Schedule A within 14 days of each invoice.
+
+# Confidentiality
+
+Each party will keep the other’s confidential information private and use it only for the purposes of this agreement.
+
+# Term and termination
+
+This agreement begins on the date above and continues until the Services are complete, unless terminated earlier by 30 days’ written notice.
+
+# Signatures
+
+**Provider:** ______________________  Date: __________
+
+**Client:** ______________________  Date: __________
+`
     }
   ];
 
@@ -440,6 +703,8 @@ Role, Organisation
         { label: 'Subscript', wrap: ['~', '~'], sample: '2' },
         { label: 'Small caps', insert: '[sc]text[/sc]', caret: 4 },
         { label: 'Centered', insert: '::: center\nCentered text.\n:::\n', caret: 12 },
+        { label: 'Right aligned', insert: '::: right\nRight-aligned text.\n:::\n', caret: 11 },
+        { label: 'Justified', insert: '::: justify\nJustified text.\n:::\n', caret: 13 },
         { label: 'Lead text', insert: '::: lead\nIntroductory paragraph.\n:::\n', caret: 9 }
       ]
     },
@@ -550,7 +815,9 @@ Role, Organisation
         ['cover: true', 'Full cover page'],
         ['toc: true', 'Generate contents'],
         ['numbering: true', 'Number headings'],
-        ['page_size', 'A4, Letter, Legal'],
+        ['page_size', 'A3, A4, A5, B5, Letter, Legal, Tabloid, Executive'],
+        ['orientation', 'portrait or landscape'],
+        ['align', 'left, center, right or justify'],
         ['font_size, line_height', 'Body typography'],
         ['page_margin', 'Page padding in pixels'],
         ['header, footer', 'Running text for export'],
@@ -567,6 +834,7 @@ Role, Organisation
         ['Ctrl+K', 'Insert link'],
         ['Ctrl+1 … Ctrl+3', 'Heading levels'],
         ['Ctrl+Shift+7 / +8', 'Numbered / bulleted list'],
+        ['Ctrl+Shift+L / C / R / J', 'Align left / center / right / justify'],
         ['Ctrl+`', 'Inline code'],
         ['Ctrl+F', 'Find and replace'],
         ['Ctrl+Shift+P', 'Toggle design panel'],
