@@ -5,6 +5,7 @@ plugins {
 android {
     namespace 'com.ultraformatter.app'
     compileSdk 35
+    buildToolsVersion '35.0.0'
 
     defaultConfig {
         applicationId 'com.ultraformatter.app'
@@ -31,4 +32,18 @@ android {
             excludes += ['META-INF/*.kotlin_module']
         }
     }
+}
+
+// Keep the Android WebView assets in sync with the desktop web app. The
+// generated copy is ignored by Git so there is only one source of truth.
+def webAssets = file('../../../Assets')
+def androidAssets = file('src/main/assets/www')
+
+tasks.register('syncWebAssets', Sync) {
+    from webAssets
+    into androidAssets
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('syncWebAssets')
 }

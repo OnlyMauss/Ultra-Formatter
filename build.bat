@@ -39,6 +39,10 @@ call :build_exe
 if errorlevel 1 exit /b 1
 call :build_apk
 if errorlevel 1 exit /b 1
+if /i "%APK_STATUS%"=="skipped" (
+    echo.
+    echo WARNING: The Android APK was not built. See the [APK] messages above.
+)
 goto :done
 
 :only_exe
@@ -52,6 +56,7 @@ if errorlevel 1 exit /b 1
 goto :done
 
 :only_apk
+set "APK_REQUIRED=1"
 call :build_apk
 if errorlevel 1 exit /b 1
 if /i "%APK_STATUS%"=="skipped" (
@@ -188,17 +193,28 @@ if "%SDK%"=="" (
     echo       Set ANDROID_HOME or ANDROID_SDK_ROOT, then run this script again.
     echo       Android Studio installs the SDK by default in:
     echo       %%LOCALAPPDATA%%\Android\Sdk
+    if defined APK_REQUIRED exit /b 1
     exit /b 0
 )
 if not exist "%SDK%" (
     echo [APK] ANDROID_HOME points to a folder that does not exist:
     echo       %SDK%
+    if defined APK_REQUIRED exit /b 1
+    exit /b 0
+)
+
+set "ANDROID_HOME=%SDK%"
+set "ANDROID_SDK_ROOT=%SDK%"
+
+call :ensure_android_packages
+if errorlevel 1 (
+    if defined APK_REQUIRED exit /b 1
     exit /b 0
 )
 
 set "GRADLE="
-for /f "delims=" %%G in ('where gradle 2^>nul') do if not defined GRADLE set "GRADLE=%%G"
-if not defined GRADLE if exist "mobile\android\gradlew.bat" set "GRADLE=%CD%\mobile\android\gradlew.bat"
+if exist "mobile\android\gradlew.bat" set "GRADLE=%CD%\mobile\android\gradlew.bat"
+if not defined GRADLE for /f "delims=" %%G in ('where gradle 2^>nul') do if not defined GRADLE set "GRADLE=%%G"
 if not defined GRADLE (
     rem Android Studio keeps downloaded distributions here even when Gradle is
     rem not on PATH. Prefer a Gradle 8 distribution for AGP 8.7.
@@ -215,26 +231,21 @@ if not defined GRADLE (
     echo [APK] Gradle was not found.
     echo       Install Gradle 8.9+ or open mobile\android in Android Studio once
     echo       to generate the Gradle wrapper.
+    if defined APK_REQUIRED exit /b 1
     exit /b 0
 )
 
 where java >nul 2>&1
+if errorlevel 1 if exist "%ProgramFiles%\Android\Android Studio\jbr\bin\java.exe" (
+    set "JAVA_HOME=%ProgramFiles%\Android\Android Studio\jbr"
+    set "PATH=!JAVA_HOME!\bin;!PATH!"
+)
+where java >nul 2>&1
 if errorlevel 1 (
     echo [APK] Java was not found on PATH. A JDK 17 or newer is required.
+    if defined APK_REQUIRED exit /b 1
     exit /b 0
 )
-
-echo [APK] Copying the web app into the Android assets folder...
-if exist "mobile\android\app\src\main\assets\www" rmdir /s /q "mobile\android\app\src\main\assets\www"
-mkdir "mobile\android\app\src\main\assets\www" 2>nul
-robocopy "Assets" "mobile\android\app\src\main\assets\www" /E /NFL /NDL /NJH /NJS /NP >nul
-if errorlevel 8 (
-    echo [APK] Could not copy Assets into the Android project.
-    exit /b 1
-)
-
-set "ANDROID_HOME=%SDK%"
-set "ANDROID_SDK_ROOT=%SDK%"
 
 echo [APK] Running Gradle assembleDebug...
 call "%GRADLE%" -p "mobile\android" assembleDebug --no-daemon
@@ -257,4 +268,42 @@ if errorlevel 1 (
 
 set "APK_STATUS=built"
 echo [APK] dist\UltraFormatter.apk
+exit /b 0
+
+rem ------------------------------------------------------------------ SDK packages
+
+:ensure_android_packages
+set "SDKMANAGER=%SDK%\cmdline-tools\latest\bin\sdkmanager.bat"
+set "NEED_ANDROID_PACKAGES="
+if not exist "%SDK%\platforms\android-35\android.jar" set "NEED_ANDROID_PACKAGES=1"
+if not exist "%SDK%\build-tools\35.0.0\aapt2.exe" set "NEED_ANDROID_PACKAGES=1"
+if not exist "%SDK%\platform-tools\adb.exe" set "NEED_ANDROID_PACKAGES=1"
+if not defined NEED_ANDROID_PACKAGES exit /b 0
+
+if not exist "%SDKMANAGER%" (
+    echo [APK] The Android SDK is missing required packages:
+    echo       platform 35, build-tools 35.0.0 and platform-tools.
+    echo       Install them with Android Studio's SDK Manager, or run:
+    echo         "%SDK%\cmdline-tools\latest\bin\sdkmanager.bat" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+    exit /b 1
+)
+
+echo [APK] Installing missing Android SDK packages...
+(for /l %%i in (1,1,40) do @echo y) | call "%SDKMANAGER%" "--sdk_root=%SDK%" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+if errorlevel 1 (
+    echo [APK] sdkmanager could not install the missing packages.
+    exit /b 1
+)
+if not exist "%SDK%\platforms\android-35\android.jar" (
+    echo [APK] Android SDK platform 35 is still missing.
+    exit /b 1
+)
+if not exist "%SDK%\build-tools\35.0.0\aapt2.exe" (
+    echo [APK] Android SDK build-tools 35.0.0 is still missing.
+    exit /b 1
+)
+if not exist "%SDK%\platform-tools\adb.exe" (
+    echo [APK] Android SDK platform-tools are still missing.
+    exit /b 1
+)
 exit /b 0

@@ -1,0 +1,6 @@
+# Keep the Gradle wrapper scripts usable on Unix and Windows checkouts.
+mobile/android/gradlew text eol=lf
+mobile/android/gradlew.bat text eol=crlf
+
+# Gradle wrapper JAR is binary.
+mobile/android/gradle/wrapper/gradle-wrapper.jar binary

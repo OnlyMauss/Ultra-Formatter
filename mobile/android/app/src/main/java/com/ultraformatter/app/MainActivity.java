@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.util.Base64;
 import android.view.View;
@@ -399,7 +400,11 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 try {
                     PrintManager manager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                    manager.print(name, view.createPrintDocumentAdapter(name));
+                    PrintAttributes attributes = new PrintAttributes.Builder()
+                            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                            .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                            .build();
+                    manager.print(name, view.createPrintDocumentAdapter(name), attributes);
                     reply(rid, new JSONObject().put("printed", true));
                 } catch (Exception error) {
                     replyError(rid, "Could not open the Android print dialog");

@@ -34,9 +34,10 @@ The published app and installer are self-contained; end users do not need the .N
 ### Android build (optional)
 
 - JDK 17 or newer
-- Android SDK with platform 35 and build-tools installed
-- Gradle 8.9 or newer, a Gradle wrapper, or a Gradle distribution installed by Android Studio
+- Android SDK with platform 35, build-tools 35.0.0 and platform-tools
 - `ANDROID_HOME` or `ANDROID_SDK_ROOT` pointing at the SDK (defaults to `%LOCALAPPDATA%\Android\Sdk` when present)
+
+The project includes a Gradle wrapper, so a separate Gradle install is not required. If the SDK is present but platform 35, build-tools 35.0.0 or platform-tools are missing, `build.bat apk` tries to install them with `sdkmanager`.
 
 The APK is a WebView wrapper around the same local app. It supports editing, previewing, local state, opening/saving Markdown, saving HTML and printing to PDF through Android's print dialog.
 
@@ -63,7 +64,7 @@ build.bat portable
 ## Build script
 
 ```bat
-build.bat            :: Windows installer, then APK if the Android toolchain is available
+build.bat            :: Windows installer, then APK when the Android SDK is available
 build.bat exe        :: Windows installer only
 build.bat portable   :: Unpacked portable copy
 build.bat apk        :: Android APK only
@@ -81,7 +82,7 @@ Outputs:
 
 The installer is per-user by default and installs to `%LOCALAPPDATA%\Programs\UltraFormatter`; the directory page can change that. It adds a Start Menu shortcut and an uninstaller. WebView2 and the desktop shortcut are optional tasks, and WebView2 is downloaded only when the runtime is actually missing. Building the installer needs [Inno Setup 6](https://jrsoftware.org/isdl.php); if it is not installed, run `winget install --id JRSoftware.InnoSetup -e`.
 
-The APK step copies `Assets` into `mobile\android\app\src\main\assets\www`, runs `gradle assembleDebug`, and copies the result to `dist\UltraFormatter.apk`. If the SDK or Gradle is missing, `build.bat` explains what to install and still leaves a successful EXE build in place. Run `build.bat apk` to make the APK step required.
+The APK step runs the Gradle wrapper (`mobile/android/gradlew.bat`), which syncs `Assets` into the Android project and builds `assembleDebug`; the result is copied to `dist\UltraFormatter.apk`. If the Android SDK or JDK is missing, `build.bat` explains what to install and still leaves a successful EXE build in place. Run `build.bat apk` to make the APK step required. When the SDK is present but platform 35, build-tools 35.0.0 or platform-tools are missing, the script tries to install them with `sdkmanager`.
 
 The build script never runs Git commands.
 
@@ -371,11 +372,11 @@ Close any PDF viewer that has the destination file open, and make sure the targe
 The app clears its WebView2 disk cache on launch. If you still see old assets, close the app, delete `%APPDATA%\UltraFormatter\state.json` only if you do not need the saved documents, or clear the WebView2 cache for the app.
 
 **The Android build is skipped.**
-Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and install Gradle 8.9+ or open `mobile\android` in Android Studio once to generate the wrapper. The APK step needs SDK platform 35 and build-tools.
+Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and install JDK 17 or newer. The APK needs SDK platform 35, build-tools 35.0.0 and platform-tools. If `cmdline-tools\latest\bin\sdkmanager.bat` exists, `build.bat apk` installs missing packages automatically; otherwise install them in Android Studio's SDK Manager. The project includes a Gradle wrapper, so no separate Gradle install is needed.
 
 **Math does not render.**
 KaTeX is bundled under `Assets/vendor/katex`. If that folder is missing from a publish output, rebuild with `build.bat portable` or `build.bat exe`.
 
 ## Status
 
-The Windows app is the primary target and is fully functional. The Android wrapper is included and builds with the standard Android toolchain; it has not been verified on a physical device in this repository. An iOS `.ipa` target is planned for a future release.
+The Windows app is the primary target and is fully functional. The Android wrapper builds a debug APK with the standard Android toolchain and has been verified to produce `dist\UltraFormatter.apk`; it has not been tested on a physical device in this repository. An iOS `.ipa` target is planned for a future release.
