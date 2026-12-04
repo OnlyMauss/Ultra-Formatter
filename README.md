@@ -17,6 +17,7 @@ The app is a native WPF shell around a bundled web renderer. There is no server,
 - **Standalone exports** — styled HTML with embedded assets, PDF with the correct paper size and orientation, copied HTML, or the Markdown source.
 - **Local image attachments** — paste or drop images; they are copied into the app data folder and embedded on export. Dropping a Markdown or text file opens it as a document.
 - **Windows installer or portable build** — choose the install folder, optionally install WebView2 and create a desktop shortcut.
+- **Phone-ready Android app** — the same renderer with a real mobile layout: single-pane writing and preview, bottom navigation, a scrollable formatting strip, and the document library and design controls as touch-friendly drawers.
 - **Autosave and crash-safe state** — documents and window position are restored on launch.
 
 ## Requirements
@@ -39,7 +40,7 @@ The published app and installer are self-contained; end users do not need the .N
 
 The project includes a Gradle wrapper, so a separate Gradle install is not required. If the SDK is present but platform 35, build-tools 35.0.0 or platform-tools are missing, `build.bat apk` tries to install them with `sdkmanager`.
 
-The APK is a WebView wrapper around the same local app. It supports editing, previewing, local state, opening/saving Markdown, saving HTML and printing to PDF through Android's print dialog.
+The APK is a WebView wrapper around the same local app. It supports editing, previewing, local state, opening/saving Markdown, saving HTML and printing to PDF through Android's print dialog. On a phone the UI switches to a single-pane layout with bottom navigation, a horizontal formatting strip, and the library and design panels as drawers instead of desktop columns. The Android back button closes open sheets and returns from preview to the editor before leaving the app.
 
 ## Quick start
 

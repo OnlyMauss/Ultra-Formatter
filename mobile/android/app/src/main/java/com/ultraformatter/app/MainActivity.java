@@ -8,12 +8,14 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -58,10 +60,20 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Match the web app's dark shell and keep the system bars in sync.
+        Window window = getWindow();
+        window.setStatusBarColor(Color.rgb(13, 16, 22));
+        window.setNavigationBarColor(Color.rgb(13, 16, 22));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(11, 14, 19));
+        root.setBackgroundColor(Color.rgb(13, 16, 22));
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.rgb(11, 14, 19));
+        webView.setBackgroundColor(Color.rgb(13, 16, 22));
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
@@ -72,10 +84,14 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setLoadWithOverviewMode(true);
+        // The page ships a real mobile viewport, so load it 1:1 and let the
+        // responsive CSS handle the phone layout instead of zooming a PC UI.
+        settings.setLoadWithOverviewMode(false);
         settings.setUseWideViewPort(true);
+        settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
+        settings.setTextZoom(100);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
         webView.addJavascriptInterface(new Bridge(), "AndroidHost");
@@ -95,11 +111,24 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
+        if (webView == null) {
             super.onBackPressed();
+            return;
         }
+        // Let the web app close a drawer, sheet or modal first. Only leave the
+        // app when it reports that it has nothing left to dismiss.
+        webView.evaluateJavascript(
+                "(function(){try{return window.UltraApp&&UltraApp.handleBack?UltraApp.handleBack():'exit';}"
+                        + "catch(e){return 'exit';}})()",
+                value -> {
+                    if (value != null && value.contains("handled")) return;
+                    goBackOrExit();
+                });
+    }
+
+    private void goBackOrExit() {
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
     }
 
     @Override

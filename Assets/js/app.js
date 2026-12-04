@@ -12,6 +12,11 @@
 
   const TRANSPARENT = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const FRONT_MATTER_LINE = 22.36;
+  const MOBILE_QUERY = window.matchMedia('(max-width: 960px)');
+
+  function isMobile() {
+    return MOBILE_QUERY.matches;
+  }
 
   function uid(prefix) {
     return (prefix || 'd') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -302,6 +307,7 @@
     activeId: '',
     ui: {
       view: 'split',
+      desktopView: 'split',
       sidebarTab: 'docs',
       inspector: false,
       zoom: 1,
@@ -530,7 +536,13 @@
           chip.type = 'button';
           chip.className = 'snippet-chip';
           chip.textContent = item.label;
-          chip.addEventListener('click', () => Editor.insertSnippet(item));
+          chip.addEventListener('click', () => {
+            Editor.insertSnippet(item);
+            if (isMobile()) {
+              UI.setSidebar(false);
+              UI.setView('editor');
+            }
+          });
           grid.appendChild(chip);
         }
 
@@ -583,6 +595,10 @@
           UI.renderDocs();
           Editor.loadActive();
           Save.schedule();
+          if (isMobile()) {
+            UI.setSidebar(false);
+            UI.setView('editor');
+          }
           UI.toast('Created “' + template.name + '”');
         });
         host.appendChild(card);
@@ -604,7 +620,13 @@
         row.className = 'outline-item l' + heading.level;
         row.innerHTML = (heading.number ? '<span class="num">' + escapeHtml(heading.number) + '.</span>' : '') +
           '<span>' + escapeHtml(heading.text || heading.label) + '</span>';
-        row.addEventListener('click', () => Editor.jumpToHeading(heading));
+        row.addEventListener('click', () => {
+          if (isMobile()) {
+            UI.setSidebar(false);
+            UI.setView('editor');
+          }
+          Editor.jumpToHeading(heading);
+        });
         host.appendChild(row);
       });
     },
@@ -627,35 +649,95 @@
     },
 
     setView(view) {
+      if (isMobile() && view === 'split') view = 'editor';
       currentView = view;
       workspace.classList.remove('view-editor', 'view-split', 'view-preview');
       workspace.classList.add('view-' + view);
+      document.body.classList.remove('view-editor', 'view-split', 'view-preview');
+      document.body.classList.add('view-' + view);
       $$('#viewSwitch button').forEach((button) => button.classList.toggle('on', button.dataset.view === view));
       state.ui.view = view;
+      // Keep the desktop choice separate so a mobile session never overwrites
+      // the split/editor/preview preference used by the Windows app.
+      if (!isMobile()) state.ui.desktopView = view;
+      this.updateMobileNav();
       Save.schedule();
     },
 
     setSidebar(open, tab) {
+      if (isMobile() && open) {
+        this.setInspector(false);
+        closeMenus();
+      }
+      if (tab) {
+        $$('.side-tabs button').forEach((button) => button.classList.toggle('on', button.dataset.tab === tab));
+        $$('.side-panel').forEach((panel) => { panel.hidden = panel.dataset.panel !== tab; });
+        state.ui.sidebarTab = tab;
+      }
       $('#sidebar').classList.toggle('collapsed', !open);
       state.ui.sidebar = open;
-      if (tab) this.setSidebarTab(tab);
+      const backdrop = $('#drawerBackdrop');
+      if (backdrop) backdrop.hidden = !(isMobile() && open);
+      this.updateMobileNav();
       Save.schedule();
     },
 
     setSidebarTab(tab) {
-      $$('.side-tabs button').forEach((button) => button.classList.toggle('on', button.dataset.tab === tab));
-      $$('.side-panel').forEach((panel) => { panel.hidden = panel.dataset.panel !== tab; });
-      state.ui.sidebarTab = tab;
-      $('#sidebar').classList.remove('collapsed');
-      state.ui.sidebar = true;
+      this.setSidebar(true, tab);
     },
 
     setInspector(open) {
+      if (isMobile() && open) {
+        this.setSidebar(false);
+        closeMenus();
+      }
       inspector.hidden = !open;
       $('#btnDesign').classList.toggle('active', open);
       state.ui.inspector = open;
       if (open) Design.sync();
+      this.updateMobileNav();
       Save.schedule();
+    },
+
+    updateMobileNav() {
+      $$('#mobileNav [data-mobile-nav]').forEach((button) => {
+        const key = button.dataset.mobileNav;
+        const on = (key === 'editor' && currentView === 'editor') ||
+          (key === 'preview' && currentView === 'preview') ||
+          (key === 'docs' && !!state.ui.sidebar) ||
+          (key === 'design' && !!state.ui.inspector);
+        button.classList.toggle('on', on);
+      });
+    },
+
+    // Used by the Android hardware/gesture back button. Returns true when the
+    // app consumed the press, false when Android should leave the app.
+    handleBack() {
+      if ($$('.modal:not([hidden])').length) {
+        this.closeModals();
+        return true;
+      }
+      if (Find.isOpen()) {
+        Find.close();
+        return true;
+      }
+      if ($('.menu.open')) {
+        closeMenus();
+        return true;
+      }
+      if (state.ui.inspector) {
+        this.setInspector(false);
+        return true;
+      }
+      if (state.ui.sidebar) {
+        this.setSidebar(false);
+        return true;
+      }
+      if (currentView !== 'editor') {
+        this.setView('editor');
+        return true;
+      }
+      return false;
     },
 
     setZoom(value) {
@@ -1053,6 +1135,12 @@
   // that fit scale, so 100% always means "the whole page is visible".
   function applyPaperScale(pageMeta) {
     if (!paper || !previewScroll) return;
+    if (isMobile()) {
+      paper.style.width = '100%';
+      paper.style.maxWidth = '100%';
+      paper.style.zoom = '1';
+      return;
+    }
     const page = pageMeta || UltraDocStyle.pageMeta((lastRender && lastRender.meta) || {});
     const pageWidth = page.widthPx || 794;
     const available = Math.max(0, previewScroll.clientWidth - 64);
@@ -2152,6 +2240,10 @@
     UI.renderDocs();
     Editor.loadActive();
     Save.schedule();
+    if (isMobile()) {
+      UI.setSidebar(false);
+      UI.setView('editor');
+    }
     UI.status('New document', true);
   }
 
@@ -2171,6 +2263,7 @@
       UI.renderDocs();
       Editor.loadActive();
       Save.schedule();
+      if (isMobile()) UI.setView('editor');
       UI.toast('Opened ' + file.name);
       UI.status('Opened ' + file.name, true);
     };
@@ -2199,6 +2292,7 @@
       UI.renderDocs();
       Editor.loadActive();
       Save.schedule();
+      if (isMobile()) UI.setView('editor');
       UI.toast('Opened ' + (response.name || 'document.md'));
       UI.status('Opened ' + (response.name || 'document.md'), true);
     } catch (error) {
@@ -2255,6 +2349,10 @@
         }
         return;
       }
+      if (isMobile()) {
+        UI.setSidebar(false);
+        UI.setView('editor');
+      }
       if (id === state.activeId) return;
       state.activeId = id;
       UI.renderDocs($('#docSearch').value);
@@ -2279,6 +2377,39 @@
     $$('#viewSwitch button').forEach((button) => {
       button.addEventListener('click', () => UI.setView(button.dataset.view));
     });
+
+    // Mobile navigation
+    $$('#mobileNav [data-mobile-nav]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.dataset.mobileNav;
+        if (action === 'docs') {
+          UI.setSidebar(!state.ui.sidebar, 'docs');
+        } else if (action === 'editor') {
+          UI.setSidebar(false);
+          UI.setInspector(false);
+          UI.setView('editor');
+        } else if (action === 'preview') {
+          UI.setSidebar(false);
+          UI.setInspector(false);
+          UI.setView('preview');
+        } else if (action === 'design') {
+          UI.setSidebar(false);
+          UI.setInspector(!state.ui.inspector);
+        } else if (action === 'help') {
+          UI.setSidebar(false);
+          UI.setInspector(false);
+          UI.openModal('helpModal');
+        }
+      });
+    });
+    const drawerBackdrop = $('#drawerBackdrop');
+    if (drawerBackdrop) {
+      drawerBackdrop.addEventListener('click', () => {
+        UI.setSidebar(false);
+        closeMenus();
+      });
+    }
+
     $('#btnDesign').addEventListener('click', () => UI.setInspector(!state.ui.inspector));
     $('#btnInspClose').addEventListener('click', () => UI.setInspector(false));
     $('#btnHelp').addEventListener('click', () => UI.openModal('helpModal'));
@@ -2632,18 +2763,51 @@
       const observer = new ResizeObserver(() => applyPaperScale());
       observer.observe(previewScroll);
     }
+
+    // Switch layouts when the window crosses the phone breakpoint (rotation,
+    // resizable windows, and the Android viewport all use the same query).
+    const onMobileChange = () => syncMobileMode();
+    if (MOBILE_QUERY.addEventListener) MOBILE_QUERY.addEventListener('change', onMobileChange);
+    else if (MOBILE_QUERY.addListener) MOBILE_QUERY.addListener(onMobileChange);
   }
 
   function applyUiState() {
     const ui = state.ui || {};
-    UI.setView(ui.view || 'split');
+    UI.setView(isMobile() ? 'editor' : (ui.desktopView || ui.view || 'split'));
     UI.setZoom(ui.zoom || 1);
-    if (ui.sidebar === false) UI.setSidebar(false, ui.sidebarTab || 'docs');
-    else UI.setSidebar(true, ui.sidebarTab || 'docs');
-    if (ui.inspector) UI.setInspector(true);
+    if (isMobile() || ui.sidebar === false) {
+      UI.setSidebar(false, ui.sidebarTab || 'docs');
+    } else {
+      UI.setSidebar(true, ui.sidebarTab || 'docs');
+    }
+    if (!isMobile() && ui.inspector) UI.setInspector(true);
     const split = ui.split || 46;
     $('#editorPane').style.flexBasis = split + '%';
     $('#stZoom').textContent = Math.round((ui.zoom || 1) * 100) + '%';
+  }
+
+  let lastMobileMode = null;
+
+  function syncMobileMode() {
+    const mobile = isMobile();
+    if (editor) {
+      editor.wrap = mobile ? 'soft' : 'off';
+      editor.setAttribute('wrap', mobile ? 'soft' : 'off');
+    }
+    if (mobile) {
+      if (currentView === 'split') UI.setView('editor');
+      UI.setSidebar(false);
+      UI.setInspector(false);
+    } else if (lastMobileMode === true) {
+      // Coming back to a desktop-sized window: restore the two-column shell.
+      UI.setSidebar(true, state.ui.sidebarTab || 'docs');
+      UI.setView(state.ui.desktopView || 'split');
+    }
+    lastMobileMode = mobile;
+    const backdrop = $('#drawerBackdrop');
+    if (backdrop) backdrop.hidden = true;
+    applyPaperScale();
+    UI.updateMobileNav();
   }
 
   async function boot() {
@@ -2680,6 +2844,10 @@
           }));
           state.activeId = parsed.activeId || '';
           state.ui = Object.assign({}, state.ui, parsed.ui || {});
+          // Migrate older saved state that predates the separate desktop view.
+          if (parsed.ui && parsed.ui.view && !parsed.ui.desktopView) {
+            state.ui.desktopView = parsed.ui.view;
+          }
         }
       } catch (error) {
         state.docs = [];
@@ -2695,6 +2863,7 @@
     }
 
     applyUiState();
+    syncMobileMode();
     UI.renderDocs();
     Editor.loadActive();
     Design.sync();
@@ -2726,7 +2895,8 @@
     state,
     render: () => Render.now(),
     exportHtml: () => Exporter.saveHtml(),
-    exportPdf: () => Exporter.savePdf()
+    exportPdf: () => Exporter.savePdf(),
+    handleBack: () => (UI.handleBack() ? 'handled' : 'exit')
   };
 })();
 
