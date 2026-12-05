@@ -25,6 +25,11 @@
   <ItemGroup>
     <Content Include="Assets\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <!-- Keep the web assets as loose files next to the executable instead of
+           bundling them into the single-file app. The single-file bundler
+           otherwise drops small assets such as icon.ico from the output. -->
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
   </ItemGroup>
 
