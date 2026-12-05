@@ -847,14 +847,17 @@
 
       let text = item.insert || '';
       let caret = item.caret;
-      const caretToken = text.indexOf('|');
-      if (caretToken >= 0) {
-        text = text.slice(0, caretToken) + text.slice(caretToken + 1);
-        caret = caretToken;
+      // A pipe marks the caret only when the snippet did not provide an
+      // explicit offset. Table snippets use pipes as content, so stripping
+      // the first one would corrupt them.
+      if (typeof caret !== 'number') {
+        const caretToken = text.indexOf('|');
+        if (caretToken >= 0) {
+          text = text.slice(0, caretToken) + text.slice(caretToken + 1);
+          caret = caretToken;
+        }
       }
       this.insertText(text, caret);
-      const endCaret = typeof caret === 'number' ? editor.selectionStart : editor.selectionStart;
-      if (typeof caret === 'number') editor.setSelectionRange(endCaret, endCaret);
     },
 
     jumpToHeading(heading) {
@@ -1520,9 +1523,11 @@
             const blockEnd = offsets[enclosing.closeLine] + lines[enclosing.closeLine].length;
             const innerStart = lineEnd + 1;
             const innerEnd = offsets[enclosing.closeLine];
-            const inner = value.slice(innerStart, innerEnd);
+            // Drop the structural newline that sits before the closing ::: so
+            // toggling an alignment off leaves exactly the original content.
+            const inner = value.slice(innerStart, innerEnd).replace(/\n$/, '');
             const trailing = value[blockEnd] === '\n' ? 1 : 0;
-            const caret = lineStart + Math.max(0, inner.replace(/\n$/, '').length);
+            const caret = lineStart + inner.length;
             Editor.replace(lineStart, blockEnd + trailing, inner, lineStart, caret);
           } else {
             const trailing = value[lineEnd] === '\n' ? 1 : 0;
@@ -1796,7 +1801,6 @@
           position = found + Math.max(1, query.length);
         }
       }
-      this.updateCount();
       if (this.matches.length) {
         const selection = Editor.selection().start;
         let nearest = 0;
@@ -1806,6 +1810,9 @@
         }
         this.index = nearest;
       }
+      // Update after the active match is chosen so opening Find from a
+      // selection shows "1 / n" instead of a stale "0 / n".
+      this.updateCount();
     },
 
     updateCount() {

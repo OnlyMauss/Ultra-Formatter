@@ -26,7 +26,6 @@
     error: { title: 'Error', icon: '×' },
     question: { title: 'Question', icon: '?' },
     example: { title: 'Example', icon: '≡' },
-    quote: { title: 'Quote', icon: '❞' },
     abstract: { title: 'Summary', icon: '¶' },
     todo: { title: 'To do', icon: '☐' },
     bug: { title: 'Bug', icon: '!' },

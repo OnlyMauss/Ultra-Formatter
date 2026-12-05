@@ -430,14 +430,19 @@ body {
     const headerText = String(meta.header || '').trim();
     const footerText = String(meta.footer || '').trim();
 
+    // Show the page number exactly once per page. When a running header is
+    // present it carries the number; otherwise the footer does.
+    const headNumber = pageNumbers && !!headerText;
+    const footNumber = pageNumbers && !headerText;
+
     const headChrome = headerText
       ? '<header class="page-head"><span class="ph-title">' + escapeHtml(headerText) + '</span>' +
-        (pageNumbers ? '<span class="page-num"></span>' : '') + '</header>'
+        (headNumber ? '<span class="page-num"></span>' : '') + '</header>'
       : '';
 
-    const footChrome = (footerText || pageNumbers)
+    const footChrome = (footerText || footNumber)
       ? '<footer class="page-foot"><span class="pf-text">' + escapeHtml(footerText) + '</span>' +
-        (pageNumbers ? '<span class="page-num"></span>' : '') + '</footer>'
+        (footNumber ? '<span class="page-num"></span>' : '') + '</footer>'
       : '';
 
     const katexCss = hasMath ? await loadKatexCss() : '';
@@ -490,7 +495,7 @@ ${html}
   <div class="export-note">Made with Ultra Formatter</div>
 
   <script>
-${runtimeScript(page, { theme: theme.id, __chrome: headChrome, __footer: footChrome })}
+${runtimeScript(page, { theme: theme.id, align: meta.align, __chrome: headChrome, __footer: footChrome })}
   </script>
 </body>
 </html>
