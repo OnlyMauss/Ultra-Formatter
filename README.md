@@ -16,7 +16,7 @@ The app is a native WPF shell around a bundled web renderer. There is no server,
 - **11 themes** — report, academic, modern, GitHub, newspaper, letter, minimal, Notion, midnight, terminal and slate.
 - **Standalone exports** — styled HTML with embedded assets, PDF with the correct paper size and orientation, copied HTML, or the Markdown source.
 - **Local image attachments** — paste or drop images; they are copied into the app data folder and embedded on export. Dropping a Markdown or text file opens it as a document.
-- **Windows installer or portable build** — choose the install folder, optionally install WebView2 and create a desktop shortcut.
+- **Windows installer or portable build** — update an existing copy at a chosen folder or do a clean reinstall, optionally install WebView2 and create a desktop shortcut. The install folder gets its own `uninstall.exe`.
 - **Phone-ready Android app** — the same renderer with a real mobile layout: single-pane writing and preview, bottom navigation, a scrollable formatting strip, and the document library and design controls as touch-friendly drawers.
 - **Autosave and crash-safe state** — documents and window position are restored on launch.
 
@@ -54,7 +54,7 @@ Or build the Windows installer:
 build.bat exe
 ```
 
-The script publishes a self-contained, single-file executable and compiles `dist\UltraFormatter-Setup.exe` with Inno Setup. The installer lets the user choose the install folder, optionally downloads the WebView2 Runtime when it is missing, and optionally creates a desktop shortcut.
+The script publishes a self-contained, single-file executable and compiles `dist\UltraFormatter-Setup.exe` with Inno Setup. The installer opens with an **Installation mode** page: choose **Update** to keep documents and settings while replacing the program files in a folder you select, or **Clean install** to remove old app files and the WebView2 cache first. A clean install can also delete saved documents, settings and logs. The installer optionally downloads the WebView2 Runtime when it is missing, optionally creates a desktop shortcut, and puts `uninstall.exe` in the install folder.
 
 For an unpacked build you can copy anywhere:
 
@@ -76,12 +76,12 @@ Outputs:
 
 | File | Description |
 | :--- | :--- |
-| `dist\UltraFormatter-Setup.exe` | Windows installer with directory choice, optional WebView2 and desktop shortcut |
+| `dist\UltraFormatter-Setup.exe` | Windows installer with update/clean-install modes, directory choice, optional WebView2 and desktop shortcut, and an in-folder uninstaller |
 | `dist\portable\UltraFormatter.exe` | Self-contained portable executable; keep `Assets` beside it |
 | `dist\UltraFormatter.apk` | Debug APK, when Gradle and the Android SDK are available |
 | `build\payload\` | Intermediate publish folder used to build the installer |
 
-The installer is per-user by default and installs to `%LOCALAPPDATA%\Programs\UltraFormatter`; the directory page can change that. It adds a Start Menu shortcut and an uninstaller. WebView2 and the desktop shortcut are optional tasks, and WebView2 is downloaded only when the runtime is actually missing. Building the installer needs [Inno Setup 6](https://jrsoftware.org/isdl.php); if it is not installed, run `winget install --id JRSoftware.InnoSetup -e`.
+The installer is per-user by default and installs to `%LOCALAPPDATA%\Programs\UltraFormatter`; the directory page can change that. On the Installation mode page, **Update** keeps saved documents, settings and logs and replaces the program files in the folder selected on the directory page (pre-filled with the previous install); **Clean install** removes old program files and the WebView2 cache before installing, and its optional checkbox also deletes saved documents, settings and logs in `%APPDATA%\UltraFormatter`. The installer adds Start Menu shortcuts, a desktop shortcut if selected, and `uninstall.exe` (plus `uninstall.dat`) in the install folder; the Start Menu uninstall shortcut and the Windows Apps list both point to it. WebView2 and the desktop shortcut are optional tasks, and WebView2 is downloaded only when the runtime is actually missing. For unattended installs, `/CLEANINSTALL`, `/UPDATE` and `/DELETEDATA` select the same options. Building the installer needs [Inno Setup 6](https://jrsoftware.org/isdl.php); if it is not installed, run `winget install --id JRSoftware.InnoSetup -e`.
 
 The APK step runs the Gradle wrapper (`mobile/android/gradlew.bat`), which syncs `Assets` into the Android project and builds `assembleDebug`; the result is copied to `dist\UltraFormatter.apk`. If the Android SDK or JDK is missing, `build.bat` explains what to install and still leaves a successful EXE build in place. Run `build.bat apk` to make the APK step required. When the SDK is present but platform 35, build-tools 35.0.0 or platform-tools are missing, the script tries to install them with `sdkmanager`.
 
@@ -370,7 +370,7 @@ Install the Microsoft Edge WebView2 Runtime. Windows 11 normally includes it.
 Close any PDF viewer that has the destination file open, and make sure the target folder is writable. The PDF is rendered by WebView2, so the same runtime requirement applies.
 
 **Styles look stale after an update.**
-The app clears its WebView2 disk cache on launch. If you still see old assets, close the app, delete `%APPDATA%\UltraFormatter\state.json` only if you do not need the saved documents, or clear the WebView2 cache for the app.
+The app clears its WebView2 disk cache on launch. If you still see old assets, run the installer again and choose **Clean install**; that removes old program files and the WebView2 cache while keeping your documents unless you also check the delete-data box. You can also delete `%APPDATA%\UltraFormatter\state.json` only if you do not need the saved documents.
 
 **The Android build is skipped.**
 Set `ANDROID_HOME` (for example `%LOCALAPPDATA%\Android\Sdk`) and install JDK 17 or newer. The APK needs SDK platform 35, build-tools 35.0.0 and platform-tools. If `cmdline-tools\latest\bin\sdkmanager.bat` exists, `build.bat apk` installs missing packages automatically; otherwise install them in Android Studio's SDK Manager. The project includes a Gradle wrapper, so no separate Gradle install is needed.
