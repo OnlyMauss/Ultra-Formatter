@@ -5,8 +5,9 @@
  *   Markdown + GitHub + Telegram/Discord conventions + BBCode +
  *   CriticMarkup + Word-style block directives.
  *
- * Raw HTML in a document is passed through (the author owns the file).
- * Everything generated from Markdown is escaped.
+ * Raw HTML in a document is passed through, minus active content
+ * (scripts, event handlers, dangerous URLs). Everything generated from
+ * Markdown is escaped.
  */
 (function (global) {
   'use strict';
@@ -123,6 +124,117 @@
     return escapeHtml(value)
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  const DANGEROUS_TAGS = new Set([
+    'script', 'style', 'iframe', 'object', 'embed', 'frame', 'frameset',
+    'applet', 'base', 'meta', 'link', 'template', 'noscript'
+  ]);
+  const URL_ATTRIBUTES = new Set([
+    'href', 'src', 'xlink:href', 'action', 'formaction', 'poster',
+    'background', 'data'
+  ]);
+
+  function decodeEntities(value) {
+    return String(value == null ? '' : value).replace(
+      /&(?:#(\d{1,7})|#x([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,31}));/g,
+      (match, decimal, hex, name) => {
+        if (decimal) return String.fromCodePoint(parseInt(decimal, 10));
+        if (hex) return String.fromCodePoint(parseInt(hex, 16));
+        const named = {
+          amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+          colon: ':', tab: '\t', newline: '\n', sol: '/'
+        };
+        return Object.prototype.hasOwnProperty.call(named, name) ? named[name] : match;
+      }
+    );
+  }
+
+  function isDangerousUrl(value) {
+    const decoded = decodeEntities(value).replace(/[\u0000-\u0020]+/g, '');
+    if (!decoded) return false;
+    if (/^(?:javascript|vbscript|file):/i.test(decoded)) return true;
+    return /^data:/i.test(decoded) && !/^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(decoded);
+  }
+
+  // Rebuild a single HTML tag, dropping active attributes. Raw HTML is a
+  // supported authoring feature, so benign markup survives; only vectors
+  // that can execute script are removed.
+  function sanitizeHtmlTag(tag) {
+    if (/^<!--/.test(tag)) return tag;
+    const open = /^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9:-]*)/.exec(tag);
+    if (!open) return tag;
+    const name = open[2].toLowerCase();
+    if (DANGEROUS_TAGS.has(name)) return '';
+    if (open[1]) return '</' + open[2] + '>';
+
+    let rest = tag.slice(open[0].length).replace(/>\s*$/, '');
+    let selfClosing = false;
+    if (/\s+\/\s*$/.test(rest)) {
+      selfClosing = true;
+      rest = rest.replace(/\s+\/\s*$/, '');
+    }
+
+    const attributes = [];
+    let index = 0;
+    while (index < rest.length) {
+      while (index < rest.length && /\s/.test(rest[index])) index++;
+      if (index >= rest.length) break;
+      if (rest[index] === '/') {
+        selfClosing = true;
+        index++;
+        continue;
+      }
+
+      const nameStart = index;
+      while (index < rest.length && !/[\s=/>]/.test(rest[index])) index++;
+      const attribute = rest.slice(nameStart, index);
+      if (!attribute) {
+        index++;
+        continue;
+      }
+      while (index < rest.length && /\s/.test(rest[index])) index++;
+
+      let value = null;
+      let raw = attribute;
+      if (rest[index] === '=') {
+        index++;
+        while (index < rest.length && /\s/.test(rest[index])) index++;
+        if (rest[index] === '"' || rest[index] === "'") {
+          const quote = rest[index++];
+          const valueStart = index;
+          while (index < rest.length && rest[index] !== quote) index++;
+          value = rest.slice(valueStart, index);
+          if (index < rest.length) index++;
+          raw = attribute + '=' + quote + value + quote;
+        } else {
+          const valueStart = index;
+          while (index < rest.length && !/[\s>]/.test(rest[index])) index++;
+          value = rest.slice(valueStart, index);
+          raw = attribute + '=' + value;
+        }
+      }
+
+      const key = attribute.toLowerCase();
+      if (/^on[a-z]/.test(key) || key === 'srcdoc') continue;
+      if (key === 'style' && value != null &&
+          /(?:expression\s*\(|javascript\s*:|vbscript\s*:|-moz-binding|behavior\s*:)/i.test(decodeEntities(value))) {
+        continue;
+      }
+      if (key === 'srcset' && value != null && isDangerousUrl(value)) continue;
+      if (URL_ATTRIBUTES.has(key) && value != null && isDangerousUrl(value)) continue;
+      attributes.push(raw);
+    }
+
+    return '<' + open[2] + (attributes.length ? ' ' + attributes.join(' ') : '') +
+      (selfClosing ? ' />' : '>');
+  }
+
+  function sanitizeHtml(html) {
+    let out = String(html == null ? '' : html);
+    out = out.replace(/<(script|style|iframe|object|embed|frame|frameset|applet|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+    out = out.replace(/<\/?(?:script|style|iframe|object|embed|frame|frameset|applet|base|meta|link|template|noscript)\b[^>]*>/gi, '');
+    return out.replace(/<[^>]*>/g, (tag) => sanitizeHtmlTag(tag));
   }
 
   function unquote(value) {
@@ -979,7 +1091,7 @@
 
       case 'html':
       case 'raw':
-        return { html: contentLines.join('\n'), next: end + 1 };
+        return { html: sanitizeHtml(contentLines.join('\n')), next: end + 1 };
 
       case 'video':
       case 'audio': {
@@ -1063,7 +1175,7 @@
         content.push(lines[i]);
         i++;
       }
-      return { html: content.join('\n'), next: i };
+      return { html: sanitizeHtml(content.join('\n')), next: i };
     }
 
     const lower = lines[start].toLowerCase();
@@ -1074,14 +1186,14 @@
         content.push(lines[i]);
         i++;
       }
-      return { html: content.join('\n'), next: i };
+      return { html: sanitizeHtml(content.join('\n')), next: i };
     }
 
     while (i < lines.length && !isBlank(lines[i])) {
       content.push(lines[i]);
       i++;
     }
-    return { html: content.join('\n'), next: i };
+    return { html: sanitizeHtml(content.join('\n')), next: i };
   }
 
   function parseBlocks(lines, ctx, baseLine) {
@@ -1756,8 +1868,8 @@
       return save(makeLink(escapeHtml(email), 'mailto:' + email, ''));
     });
 
-    // Raw inline HTML tags/comments survive untouched.
-    text = text.replace(/<(?:\/?[A-Za-z][^<>]*?|!--[\s\S]*?--)>/g, (match) => save(match));
+    // Raw inline HTML tags/comments survive, minus active attributes.
+    text = text.replace(/<(?:\/?[A-Za-z][^<>]*?|!--[\s\S]*?--)>/g, (match) => save(sanitizeHtmlTag(match)));
 
     // Footnote references.
     text = text.replace(/\[\^([^\]]+)\]/g, (match, id) => {

@@ -447,6 +447,10 @@
     renderDocs(filter) {
       const list = $('#docList');
       if (!list) return;
+      if (filter === undefined) {
+        const search = $('#docSearch');
+        filter = search ? search.value : '';
+      }
       const query = String(filter || '').toLowerCase().trim();
       const docs = state.docs.filter((doc) => !query || Docs.title(doc).toLowerCase().includes(query));
       list.innerHTML = '';
@@ -639,6 +643,7 @@
 
     closeModals() {
       $$('.modal').forEach((modal) => { modal.hidden = true; });
+      pendingConfirm = null;
     },
 
     confirm(title, text, action) {
@@ -2023,8 +2028,7 @@
     if (inFence(value, position)) return false;
 
     const lineStart = value.lastIndexOf('\n', position - 1) + 1;
-    let line = value.slice(lineStart, position);
-    line = line.replace(/\s+$/, '');
+    const line = value.slice(lineStart, position);
 
     const task = /^(\s*)([-*+])\s+\[([ xX])\]\s*(.*)$/.exec(line);
     const bullet = /^(\s*)([-*+])\s+(.*)$/.exec(line);
