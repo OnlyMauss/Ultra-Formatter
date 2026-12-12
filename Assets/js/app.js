@@ -955,10 +955,8 @@
       editor.scrollTop = Math.max(0, (line - 2) * FRONT_MATTER_LINE);
       Gutter.sync();
 
-      const element = document.getElementById(heading.id);
-      if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      const element = previewTarget(heading.id);
+      if (element) scrollPreviewTo(element);
     },
 
     loadActive() {
@@ -1215,6 +1213,35 @@
   };
 
   // ---------------------------------------------------------------- paper scale
+
+  // Scroll the preview pane to a rendered element without touching the app
+  // shell. scrollIntoView() also scrolls the window when the page overflows the
+  // viewport, which shifts the whole UI and leaves a dead band below the status
+  // bar that cannot be dismissed.
+  function scrollPreviewTo(element) {
+    if (!element || !previewScroll || !previewDoc || !previewDoc.contains(element)) return;
+    const host = previewScroll.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    previewScroll.scrollTo({
+      top: Math.max(0, previewScroll.scrollTop + rect.top - host.top - 12),
+      behavior: 'smooth'
+    });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }
+
+  // Ids exist on the page and in the app shell. Scope lookups to the rendered
+  // document so a heading called "editor" cannot resolve to the textarea.
+  function previewTarget(id) {
+    if (!id || !previewDoc) return null;
+    const target = document.getElementById(id);
+    if (target && previewDoc.contains(target)) return target;
+    const all = previewDoc.querySelectorAll('[id]');
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].id === id) return all[i];
+    }
+    return null;
+  }
 
   // The preview shows a real page: A4/Letter sized, scaled down to fit the
   // pane instead of being reflowed into a narrow column. User zoom multiplies
@@ -2872,10 +2899,10 @@
       const link = event.target.closest('a[href^="#"]');
       if (link) {
         const id = link.getAttribute('href').slice(1);
-        const target = id ? document.getElementById(id) : null;
+        const target = previewTarget(id);
         if (target) {
           event.preventDefault();
-          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          scrollPreviewTo(target);
         }
       }
     });
