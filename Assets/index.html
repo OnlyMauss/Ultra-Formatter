@@ -149,9 +149,10 @@
           <svg><use href="#i-export"/></svg><span>Export</span><svg class="chev"><use href="#i-chevron"/></svg>
         </button>
         <div class="menu export-menu" id="exportMenu">
-          <button data-export="html"><svg><use href="#i-download"/></svg><span><b>HTML report</b><small>Standalone, styled file</small></span></button>
+          <button data-export="html"><svg><use href="#i-download"/></svg><span><b>HTML page</b><small>Standalone, styled file</small></span></button>
           <button data-export="pdf"><svg><use href="#i-pdf"/></svg><span><b>PDF document</b><small>Print-ready pages</small></span></button>
           <button data-export="copyhtml"><svg><use href="#i-copy"/></svg><span><b>Copy HTML</b><small>To the clipboard</small></span></button>
+          <button data-export="copymd"><svg><use href="#i-copy"/></svg><span><b>Copy Markdown</b><small>Source with simple blocks</small></span></button>
           <button data-export="source"><svg><use href="#i-save"/></svg><span><b>Save source</b><small>Markdown + front matter</small></span></button>
         </div>
       </div>
@@ -191,7 +192,7 @@
       <section class="pane editor-pane" id="editorPane">
         <div class="pane-head">
           <span class="pane-label">Source</span>
-          <span class="pane-meta" id="editorMeta">Markdown</span>
+          <span class="pane-meta" id="editorMeta">Simple + Markdown</span>
         </div>
         <div class="editor-wrap">
           <div class="gutter" id="gutter" aria-hidden="true"></div>

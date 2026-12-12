@@ -80,6 +80,25 @@
     return next;
   }
 
+  function serializeMetaLine(key, value) {
+    const text = String(value).replace(/\r?\n/g, ' ').trim();
+    let encoded;
+    if (typeof value === 'boolean') {
+      encoded = value ? 'true' : 'false';
+    } else if (/^-?\d+(?:\.\d+)?$/.test(text)) {
+      encoded = text;
+    } else if (/^[A-Za-z0-9\u00C0-\uFFFF]/.test(text) && !/[:#\[\]{}|>&*!%@`"\n]/.test(text)) {
+      encoded = text;
+    } else if (!text.includes('"')) {
+      encoded = '"' + text + '"';
+    } else if (!text.includes("'")) {
+      encoded = "'" + text + "'";
+    } else {
+      encoded = text;
+    }
+    return key + ': ' + encoded;
+  }
+
   function serializeMeta(meta) {
     const keys = Object.keys(meta).filter((key) => {
       const value = meta[key];
@@ -88,27 +107,54 @@
 
     if (!keys.length) return '';
 
-    const lines = keys.map((key) => {
+    const lines = keys.map((key) => serializeMetaLine(key, meta[key]));
+    return '---\n' + lines.join('\n') + '\n---\n\n';
+  }
+
+  // Patch the front matter in place so comments, blank lines and key order
+  // survive design changes. Only keys named in patch/remove are rewritten.
+  function writeFrontMatter(source, patch, remove) {
+    const text = String(source == null ? '' : source);
+    const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+    const parsed = UltraParser.parseFrontMatter(text);
+    const meta = applyPatch(parsed.meta || {}, patch, remove);
+    const keys = Object.keys(meta).filter((key) => {
       const value = meta[key];
-      const text = String(value).replace(/\r?\n/g, ' ').trim();
-      let encoded;
-      if (typeof value === 'boolean') {
-        encoded = value ? 'true' : 'false';
-      } else if (/^-?\d+(?:\.\d+)?$/.test(text)) {
-        encoded = text;
-      } else if (/^[A-Za-z0-9\u00C0-\uFFFF]/.test(text) && !/[:#\[\]{}|>&*!%@`"\n]/.test(text)) {
-        encoded = text;
-      } else if (!text.includes('"')) {
-        encoded = '"' + text + '"';
-      } else if (!text.includes("'")) {
-        encoded = "'" + text + "'";
-      } else {
-        encoded = text;
-      }
-      return key + ': ' + encoded;
+      return value != null && String(value).trim() !== '';
     });
 
-    return '---\n' + lines.join('\n') + '\n---\n\n';
+    let inner = '';
+    if (keys.length) {
+      const wanted = new Set(keys);
+      const seen = new Set();
+      const lines = [];
+      if (match) {
+        for (const line of match[1].split(/\r?\n/)) {
+          if (!line.trim() || /^\s*#/.test(line)) {
+            lines.push(line);
+            continue;
+          }
+          const kv = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/.exec(line);
+          if (!kv) {
+            lines.push(line);
+            continue;
+          }
+          const key = kv[1].toLowerCase().replace(/-/g, '_');
+          if (!wanted.has(key)) continue;
+          lines.push(serializeMetaLine(key, meta[key]));
+          seen.add(key);
+        }
+      }
+      for (const key of keys) {
+        if (!seen.has(key)) lines.push(serializeMetaLine(key, meta[key]));
+      }
+      while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+      inner = lines.join('\n');
+    }
+
+    const body = String(match ? text.slice(match[0].length) : text).replace(/^\n+/, '');
+    const front = inner ? '---\n' + inner + '\n---\n\n' : '';
+    return front + body;
   }
 
   function metaFromSource(source) {
@@ -372,8 +418,16 @@
       if (!doc) return 'Untitled';
       const meta = metaFromSource(doc.content);
       if (meta.title && String(meta.title).trim()) return String(meta.title).trim();
-      const match = /^ {0,3}#{1,6}[ \t]+(.+)$/m.exec(sourceWithoutFrontMatter(doc.content));
-      if (match) return UltraParser.stripInline(match[1]).slice(0, 100) || 'Untitled';
+      const body = sourceWithoutFrontMatter(doc.content);
+      const markdownHeading = /^ {0,3}#{1,6}[ \t]+(.+)$/m.exec(body);
+      const simpleHeading = /^ {0,3}(?:h[1-6]|chapter|section|subsection)[ \t]*:[ \t]+(.+)$/m.exec(body);
+      let match = null;
+      if (markdownHeading && (!simpleHeading || markdownHeading.index <= simpleHeading.index)) {
+        match = markdownHeading[1].replace(/\s+#+\s*$/, '');
+      } else if (simpleHeading) {
+        match = simpleHeading[1];
+      }
+      if (match != null) return UltraParser.stripInline(match).slice(0, 100) || 'Untitled';
       return doc.path ? doc.path.split(/[\\/]/).pop().replace(/\.(md|txt)$/i, '') : 'Untitled';
     },
 
@@ -584,28 +638,52 @@
       const host = $('#templateGrid');
       if (!host) return;
       host.innerHTML = '';
+
+      const writing = new Set(['meeting', 'letter', 'article', 'chapter', 'resume']);
+      const order = ['Work', 'Writing', 'Everyday', 'Reference'];
+      const buckets = new Map();
       for (const template of UltraContent.TEMPLATES) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'template-card';
-        card.innerHTML =
-          '<svg class="t-ico"><use href="#' + template.icon + '"/></svg>' +
-          '<b>' + escapeHtml(template.name) + '</b>' +
-          '<small>' + escapeHtml(template.description) + '</small>';
-        card.addEventListener('click', () => {
-          const doc = Docs.create(template.source);
-          state.activeId = doc.id;
-          UI.closeModals();
-          UI.renderDocs();
-          Editor.loadActive();
-          Save.schedule();
-          if (isMobile()) {
-            UI.setSidebar(false);
-            UI.setView('editor');
-          }
-          UI.toast('Created “' + template.name + '”');
-        });
-        host.appendChild(card);
+        const category = template.category || (writing.has(template.id) ? 'Writing' : 'Work');
+        if (!buckets.has(category)) buckets.set(category, []);
+        buckets.get(category).push(template);
+      }
+
+      const categories = order.filter((category) => buckets.has(category))
+        .concat(Array.from(buckets.keys()).filter((category) => !order.includes(category)));
+
+      for (const category of categories) {
+        const section = document.createElement('section');
+        section.className = 'template-group';
+        section.innerHTML = '<h4>' + escapeHtml(category) + '</h4>';
+        const grid = document.createElement('div');
+        grid.className = 'template-grid';
+
+        for (const template of buckets.get(category)) {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'template-card';
+          card.innerHTML =
+            '<svg class="t-ico"><use href="#' + template.icon + '"/></svg>' +
+            '<b>' + escapeHtml(template.name) + '</b>' +
+            '<small>' + escapeHtml(template.description) + '</small>';
+          card.addEventListener('click', () => {
+            const doc = Docs.create(template.source);
+            state.activeId = doc.id;
+            UI.closeModals();
+            UI.renderDocs();
+            Editor.loadActive();
+            Save.schedule();
+            if (isMobile()) {
+              UI.setSidebar(false);
+              UI.setView('editor');
+            }
+            UI.toast('Created “' + template.name + '”');
+          });
+          grid.appendChild(card);
+        }
+
+        section.appendChild(grid);
+        host.appendChild(section);
       }
     },
 
@@ -614,7 +692,7 @@
       if (!host) return;
       const items = (headings || []).filter((heading) => !heading.noToc);
       if (!items.length) {
-        host.innerHTML = '<div class="side-empty">Add headings with # to build an outline.</div>';
+        host.innerHTML = '<div class="side-empty">Add headings with # or section: to build an outline.</div>';
         return;
       }
       host.innerHTML = '';
@@ -1248,11 +1326,7 @@
     },
 
     write(patch, remove) {
-      const parsed = UltraParser.parseFrontMatter(editor.value);
-      const meta = applyPatch(parsed.meta || {}, patch, remove);
-      const front = serializeMeta(meta);
-      const body = String(parsed.body || '').replace(/^\n+/, '');
-      const next = front + body;
+      const next = writeFrontMatter(editor.value, patch, remove);
       if (next === editor.value) return;
 
       const scroll = editor.scrollTop;
@@ -1329,8 +1403,7 @@
       const active = Docs.active();
       for (const doc of state.docs) {
         if (doc === active) continue;
-        const parsed = UltraParser.parseFrontMatter(doc.content);
-        doc.content = serializeMeta(applyPatch(parsed.meta || {}, patch)) + String(parsed.body || '').replace(/^\n+/, '');
+        doc.content = writeFrontMatter(doc.content, patch);
       }
       Save.schedule();
       UI.toast('Design applied to ' + (state.docs.length - 1) + ' other document' + (state.docs.length === 2 ? '' : 's'));
@@ -1433,6 +1506,21 @@
         UI.status('HTML copied', true);
       } catch (error) {
         UI.toast('Could not copy HTML', 'error');
+      }
+    },
+
+    async copyMarkdown() {
+      const text = editor.value;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          await Native.request('copy-text', { text }, 15000);
+        }
+        UI.toast('Markdown copied to the clipboard');
+        UI.status('Markdown copied', true);
+      } catch (error) {
+        UI.toast('Could not copy Markdown', 'error');
       }
     },
 
@@ -1889,7 +1977,14 @@
       if (!/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('#') && !url.startsWith('/') && !url.startsWith('.')) {
         url = 'https://' + url;
       }
-      const label = text || url;
+      const label = (text || url).replace(/\\/g, '\\\\').replace(/([\[\]])/g, '\\$1');
+      // The inline-link destination parser does not allow raw whitespace or
+      // parentheses, so percent-encode them to keep the whole URL inside the link.
+      url = url.replace(/\s/g, '%20')
+        .replace(/</g, '%3C')
+        .replace(/>/g, '%3E')
+        .replace(/\(/g, '%28')
+        .replace(/\)/g, '%29');
       const { start, end } = this.linkRange || Editor.selection();
       const snippet = '[' + label + '](' + url + ')';
       Editor.replace(start, end, snippet, start + snippet.length, start + snippet.length);
@@ -2042,7 +2137,7 @@
     if (task) {
       indent = task[1];
       empty = !task[4].trim();
-      marker = '- [ ] ';
+      marker = task[2] + ' [ ] ';
     } else if (bullet) {
       indent = bullet[1];
       empty = !bullet[3].trim();
@@ -2445,6 +2540,7 @@
         if (action === 'html') Exporter.saveHtml();
         else if (action === 'pdf') Exporter.savePdf();
         else if (action === 'copyhtml') Exporter.copyHtml();
+        else if (action === 'copymd') Exporter.copyMarkdown();
         else if (action === 'source') Exporter.saveSource(true);
       });
     });
@@ -2467,10 +2563,26 @@
       if (event.key === 'Tab') {
         event.preventDefault();
         const { start, end } = Editor.selection();
-        const text = editor.value.slice(start, end);
+        const value = editor.value;
+        if (event.shiftKey) {
+          const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+          let lineEnd = value.indexOf('\n', end);
+          if (lineEnd < 0) lineEnd = value.length;
+          const block = value.slice(lineStart, lineEnd);
+          const next = block.split('\n').map((line) => line.replace(/^(?: {1,2}|\t)/, '')).join('\n');
+          if (next !== block) {
+            const removed = block.length - next.length;
+            const caretStart = Math.max(lineStart, start - 2);
+            const caretEnd = Math.max(caretStart, end - removed);
+            Editor.replace(lineStart, lineEnd, next, caretStart, caretEnd);
+          }
+          return;
+        }
+        const text = value.slice(start, end);
         if (text.includes('\n')) {
-          const block = text.split('\n').map((line) => '  ' + line).join('\n');
-          Editor.replace(start, end, block);
+          const lines = text.split('\n');
+          const block = lines.map((line) => '  ' + line).join('\n');
+          Editor.replace(start, end, block, start + 2, end + 2 * lines.length);
         } else {
           Editor.replace(start, end, '  ', start + 2, start + 2);
         }
@@ -2493,17 +2605,34 @@
 
     editor.addEventListener('paste', (event) => {
       const items = event.clipboardData && event.clipboardData.items;
-      if (!items) return;
-      for (const item of items) {
-        if (item.type && item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
-            event.preventDefault();
-            Images.fromFile(file);
+      if (items) {
+        for (const item of items) {
+          if (item.type && item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              event.preventDefault();
+              Images.fromFile(file);
+              return;
+            }
           }
-          break;
         }
       }
+
+      // Pasting a URL over selected text creates a Markdown link instead of
+      // throwing the selection away.
+      const clipboard = event.clipboardData && event.clipboardData.getData('text/plain');
+      const url = String(clipboard || '').trim();
+      const { start, end } = Editor.selection();
+      if (start === end || !/^(?:https?:\/\/|www\.)[^\s]+$/i.test(url)) return;
+
+      event.preventDefault();
+      const href = /^www\./i.test(url) ? 'https://' + url : url;
+      const label = editor.value.slice(start, end)
+        .replace(/\\/g, '\\\\')
+        .replace(/([\[\]])/g, '\\$1');
+      const snippet = '[' + label + '](' + href + ')';
+      Editor.replace(start, end, snippet, start + snippet.length, start + snippet.length);
+      UI.status('Link pasted', true);
     });
 
     editor.addEventListener('dragover', (event) => {

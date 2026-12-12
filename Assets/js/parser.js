@@ -41,6 +41,23 @@
     CAUTION: 'caution'
   };
 
+  // Simple, Python-style block keywords. They coexist with Markdown: a
+  // keyword at the start of a line opens an indented block, and everything
+  // inside is ordinary Markdown (including nested simple blocks).
+  const SIMPLE_BLOCKS = new Set([
+    'note', 'info', 'tip', 'success', 'check', 'important', 'warning',
+    'caution', 'danger', 'error', 'question', 'example', 'abstract', 'todo',
+    'bug', 'idea', 'card', 'panel', 'box', 'details', 'collapse', 'quote',
+    'center', 'right', 'left', 'justify', 'lead', 'small', 'large', 'muted',
+    'indent', 'verse', 'columns', 'column', 'code', 'math', 'toc',
+    'pagebreak', 'page-break', 'divider'
+  ]);
+
+  const SIMPLE_HEADINGS = {
+    h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6,
+    chapter: 1, section: 2, subsection: 3
+  };
+
   const EMOJI = {
     smile: '😄', smiley: '😃', grin: '😁', joy: '😂', rofl: '🤣', wink: '😉',
     blush: '😊', heart_eyes: '😍', kissing_heart: '😘', thinking: '🤔',
@@ -904,7 +921,7 @@
       const open = alert[2] === '+';
       const title = alert[3] || (CALLOUTS[type] ? CALLOUTS[type].title : type);
       inner.shift();
-      const content = parseBlocks(inner, ctx, baseLine + 1);
+      const content = parseBlocks(inner, ctx, baseLine + start + 1);
       return {
         html: renderCallout(type, title, content, ctx, { collapsible, open }),
         next: i
@@ -922,7 +939,7 @@
       break;
     }
 
-    const content = parseBlocks(inner, ctx, baseLine + 1);
+    const content = parseBlocks(inner, ctx, baseLine + start);
     return {
       html: '<blockquote>' + content + (cite ? '<cite>' + inline(cite, ctx, { noBreaks: true }) + '</cite>' : '') + '</blockquote>',
       next: i
@@ -965,7 +982,7 @@
     const name = match[1].toLowerCase();
     const rest = (match[2] || '').trim();
     const contentLines = lines.slice(start + 1, end);
-    const body = () => parseBlocks(contentLines, ctx, baseLine + 1);
+    const body = () => parseBlocks(contentLines, ctx, baseLine + start + 1);
 
     if (CALLOUTS[name] || name === 'admonition') {
       const type = CALLOUTS[name] ? name : 'note';
@@ -1196,6 +1213,181 @@
     return { html: sanitizeHtml(content.join('\n')), next: i };
   }
 
+  function simpleHeading(line) {
+    const match = /^ {0,3}([a-z][a-z0-9]*)[ \t]*:[ \t]+(.+)$/.exec(line);
+    if (!match) return null;
+    const level = SIMPLE_HEADINGS[match[1]];
+    if (!level) return null;
+    return { level, text: match[2].trim() };
+  }
+
+  function simpleBlockStart(line) {
+    const match = /^ {0,3}([a-z][a-z0-9-]*)(?:[ \t]+("[^"]*"|'[^']*'|[^:]*?))?[ \t]*:[ \t]*(.*)$/.exec(line);
+    if (!match || !SIMPLE_BLOCKS.has(match[1])) return null;
+    return { name: match[1], rest: (match[2] || '').trim(), inline: (match[3] || '').trim() };
+  }
+
+  function simpleBody(lines, start, indent) {
+    let probe = start + 1;
+    while (probe < lines.length && isBlank(lines[probe])) probe++;
+    if (probe >= lines.length) return null;
+
+    const bodyIndent = leadingSpaces(lines[probe]);
+    if (bodyIndent <= indent) return null;
+
+    const collected = [];
+    let i = probe;
+    let last = probe;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (isBlank(line)) {
+        collected.push('');
+        i++;
+        continue;
+      }
+      if (leadingSpaces(line) < bodyIndent) break;
+      collected.push(line.slice(bodyIndent));
+      last = i;
+      i++;
+    }
+
+    while (collected.length && collected[collected.length - 1] === '') collected.pop();
+    if (!collected.length) return null;
+    return { lines: collected, next: last + 1, offset: probe - start - 1 };
+  }
+
+  function parseSimpleBlock(lines, start, ctx, baseLine) {
+    const opener = simpleBlockStart(lines[start]);
+    if (!opener) return null;
+
+    const name = opener.name;
+    const rest = opener.rest;
+    const inlineText = opener.inline;
+    const indent = leadingSpaces(lines[start]);
+    const collected = simpleBody(lines, start, indent);
+    const next = collected ? collected.next : start + 1;
+    const bodyLines = collected ? collected.lines : [];
+    const bodyBase = baseLine + start + 1 + (collected ? collected.offset : 0);
+    const body = () => parseBlocks(bodyLines, ctx, bodyBase);
+    const inner = collected ? body() : '';
+    const quoted = /^(["'])([\s\S]*)\1$/.exec(rest);
+    const label = quoted ? quoted[2] : '';
+    const plain = quoted ? inlineText : (rest || inlineText);
+
+    if (name === 'toc') {
+      ctx.tocSlots++;
+      return { html: '<div class="toc-slot" data-toc-slot></div>', next };
+    }
+    if (name === 'pagebreak' || name === 'page-break') {
+      return { html: '<div class="pagebreak" role="separator" aria-label="Page break"></div>', next };
+    }
+    if (name === 'divider') {
+      return { html: '<hr>', next };
+    }
+
+    if (CALLOUTS[name]) {
+      let content = inner;
+      if (plain) content = '<p>' + inline(plain, ctx) + '</p>' + content;
+      if (!content && !label) return null;
+      return { html: renderCallout(name, label || CALLOUTS[name].title, content, ctx), next };
+    }
+
+    switch (name) {
+      case 'card':
+      case 'panel':
+      case 'box': {
+        const title = label || plain;
+        return {
+          html: '<div class="card">' +
+            (title ? '<div class="card-title">' + inline(title, ctx, { noBreaks: true }) + '</div>' : '') +
+            '<div class="card-body">' + inner + '</div></div>',
+          next
+        };
+      }
+
+      case 'column': {
+        const title = label || plain;
+        return {
+          html: '<div class="column">' +
+            (title ? '<div class="column-title">' + inline(title, ctx, { noBreaks: true }) + '</div>' : '') +
+            inner + '</div>',
+          next
+        };
+      }
+
+      case 'columns':
+        if (!inner) return null;
+        return { html: '<div class="columns">' + inner + '</div>', next };
+
+      case 'details':
+      case 'collapse': {
+        const title = label || plain || 'Details';
+        return {
+          html: '<details class="details"><summary>' + inline(title, ctx, { noBreaks: true }) +
+            '</summary><div class="details-body">' + inner + '</div></details>',
+          next
+        };
+      }
+
+      case 'quote': {
+        let content = inner;
+        if (plain) content = '<p>' + inline(plain, ctx) + '</p>' + content;
+        if (!content) return null;
+        return {
+          html: '<blockquote class="pull-quote">' + content +
+            (label ? '<cite>' + inline(label, ctx, { noBreaks: true }) + '</cite>' : '') +
+            '</blockquote>',
+          next
+        };
+      }
+
+      case 'center':
+      case 'right':
+      case 'left':
+      case 'justify': {
+        const content = (plain ? '<p>' + inline(plain, ctx) + '</p>' : '') + inner;
+        if (!content) return null;
+        return { html: '<div class="align-' + name + '">' + content + '</div>', next };
+      }
+
+      case 'lead':
+      case 'small':
+      case 'large':
+      case 'muted':
+      case 'indent':
+        if (!inner) return null;
+        return { html: '<div class="block-' + name + '">' + inner + '</div>', next };
+
+      case 'verse': {
+        const contentLines = collected ? bodyLines : (plain ? [plain] : []);
+        if (!contentLines.length) return null;
+        return {
+          html: '<div class="verse">' + contentLines.map((line) => {
+            if (isBlank(line)) return '<br>';
+            return inline(line, ctx, { noBreaks: true });
+          }).join('<br>') + '</div>',
+          next
+        };
+      }
+
+      case 'code': {
+        const code = collected ? bodyLines.join('\n').replace(/\n$/, '') : plain;
+        if (!code) return null;
+        const info = collected ? (label || plain || '') : '';
+        return { html: renderCodeBlock(code, info, ctx), next };
+      }
+
+      case 'math': {
+        const content = collected ? bodyLines.join('\n').trim() : plain;
+        if (!content) return null;
+        return { html: '<div class="math-block">' + renderMath(content, true, ctx) + '</div>', next };
+      }
+
+      default:
+        return null;
+    }
+  }
+
   function parseBlocks(lines, ctx, baseLine) {
     baseLine = baseLine || 0;
     const output = [];
@@ -1253,6 +1445,20 @@
         }
       }
 
+      const simpleHeadingMatch = simpleHeading(line);
+      if (simpleHeadingMatch) {
+        const heading = parseHeading(
+          '#'.repeat(simpleHeadingMatch.level) + ' ' + simpleHeadingMatch.text,
+          ctx,
+          baseLine + i
+        );
+        if (heading) {
+          output.push(heading);
+          i++;
+          continue;
+        }
+      }
+
       if (i + 1 < lines.length && /^ {0,3}(=+|-+)[ \t]*$/.test(lines[i + 1]) &&
           !isBlank(line) && !matchListMarker(line) &&
           !/^ {0,3}(?:[>#:]|:::|<!--|<\/?[A-Za-z])/.test(line)) {
@@ -1287,6 +1493,13 @@
           i = directive.next;
           continue;
         }
+      }
+
+      const simpleBlock = parseSimpleBlock(lines, i, ctx, baseLine);
+      if (simpleBlock) {
+        output.push(simpleBlock.html);
+        i = simpleBlock.next;
+        continue;
       }
 
       const table = parseTable(lines, i, ctx);
@@ -1642,6 +1855,7 @@
     if (isBlank(line)) return true;
     if (/^ {0,3}(`{3,}|~{3,})/.test(line)) return true;
     if (/^ {0,3}#{1,6}(?:\s+|$)/.test(line)) return true;
+    if (simpleHeading(line) || simpleBlockStart(line)) return true;
     if (/^ {0,3}>/.test(line)) return true;
     if (/^ {0,3}:::[ \t]*[A-Za-z]/.test(line)) return true;
     if (matchListMarker(line)) return true;

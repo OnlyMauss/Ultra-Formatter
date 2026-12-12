@@ -1082,6 +1082,16 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
 }
+.template-group { margin-bottom: 18px; }
+.template-group:last-child { margin-bottom: 0; }
+.template-group h4 {
+  margin: 0 0 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
 .template-card {
   display: flex;
   flex-direction: column;
